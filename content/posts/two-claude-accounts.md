@@ -12,7 +12,7 @@ for a while they did anyway. this is how i found out, how i cleaned it up, and w
 
 ## the setup
 
-claude code keeps everything (login, settings, plugins, session transcripts) in a config directory. the default is `~/.claude`. set `CLAUDE_CONFIG_DIR` and it uses whatever folder you point it at instead.
+claude code keeps your login, settings, plugins, and session transcripts in a config directory. the default is `~/.claude`. set `CLAUDE_CONFIG_DIR` and it uses whatever folder you point it at instead.
 
 so the plan was simple:
 
@@ -40,9 +40,9 @@ alias claude='CLAUDE_CONFIG_DIR=$HOME/.claude-work command claude'
 alias claude-personal='command claude'
 ```
 
-aliases never become environment variables, so the app can't inherit them. quit the app, reopened it, sessions were back. fixed.
+aliases never become environment variables, so the app can't inherit them. i quit the app and reopened it, and the sessions were back. fixed.
 
-mostly. the same chat pointed out the hole: an alias only exists in an interactive zsh. anything that starts `claude` on its own (a script, an IDE extension) skips it and lands on `~/.claude`, the personal profile. nothing warns you.
+mostly. the same chat pointed out the hole. an alias only exists in an interactive zsh. anything that starts `claude` on its own, like a script or an IDE extension, skips the alias and lands on `~/.claude`, the personal profile. nothing warns you.
 
 ### round two: the hole
 
@@ -52,23 +52,23 @@ i had another session working on that. somewhere in there the desktop app ended 
 
 remember all those work sessions sitting in `~/.claude`? the app found them. it imported every one. dozens of work sessions, sitting in my personal app.
 
-three problems by then. the terminal had been on the wrong account, my personal sessions were broken, and my work sessions were somewhere they had no business being. the first rule i wrote down after that: never export `CLAUDE_CONFIG_DIR` globally. the second: don't rely on an alias to cover every way `claude` gets started.
+by then i had three problems. the terminal had been on the wrong account, my personal sessions were broken, and my work sessions were showing up in my personal app. two rules came out of that. never export `CLAUDE_CONFIG_DIR` globally. and don't count on an alias to cover every way `claude` gets started.
 
 ## the cleanup
 
 this part was mostly file shuffling, done carefully.
 
-the desktop app keeps a small json record per session under `~/Library/Application Support/Claude/claude-code-sessions/`. each record has a `cliSessionId` that points to a transcript at `<config dir>/projects/<project folder>/<id>.jsonl`. that mapping told me exactly which transcripts the broken sessions wanted.
+the desktop app keeps a small json record per session under `~/Library/Application Support/Claude/claude-code-sessions/`. each record has a `cliSessionId` that points to a transcript at `<config dir>/projects/<project folder>/<id>.jsonl`. that mapping told me which transcripts the broken sessions wanted.
 
-1. copied the 13 personal transcripts from `~/.claude-work/projects` back into `~/.claude/projects`. the sessions came back to life.
-2. removed the imported work sessions from the app. that deletes the app's records, not the transcripts.
-3. the work transcripts from the terminal's time on the personal account were still in `~/.claude`. backed those up, copied them into `~/.claude-work/projects` so the work profile had them, made sure every one landed, then moved the copies in `~/.claude` to the trash.
+1. i copied the 13 personal transcripts from `~/.claude-work/projects` back into `~/.claude/projects`. the sessions opened again.
+2. i removed the imported work sessions from the app. that deletes the app's records, not the transcripts.
+3. the work transcripts from the terminal's time on the personal account were still in `~/.claude`. i backed those up and copied them into `~/.claude-work/projects` so the work profile had them. once i'd confirmed every one landed, i moved the copies in `~/.claude` to the trash.
 
-before deleting the backup later, i diffed it against the work folder one more time. two transcripts in the backup were a few lines longer than the work copies (the work copy was a clean prefix of the backup). copied the longer ones over first, then deleted. cheap check, saved two sessions.
+before deleting the backup later, i diffed it against the work folder one more time. two transcripts in the backup were a few lines longer than the work copies. each work copy was a clean prefix of its backup. i copied the longer ones over first, then deleted the backup. cheap check. saved two sessions.
 
-## routing every surface to the right account
+## routing every entry point to the right account
 
-there are four places `claude` can start on my machine. the alias only covered one of them. each one needed its own answer.
+there are four places `claude` can start on my machine. the alias only covered one of them. each one needed its own fix.
 
 **the terminal.** a shell function in `~/.zshrc`, not an export and not a plain alias:
 
@@ -85,7 +85,7 @@ alias claude-personal='CLAUDE_CONFIG_DIR=$HOME/.claude command claude'
 
 the variable only exists for that one command. nothing leaks into the rest of the shell, and nothing leaks into the desktop app.
 
-**the desktop app's terminal panel.** the app has a built-in terminal, and it runs your normal `.zshrc`. without the bundle id check above, typing `claude` in there would start a work session inside the personal app. the app sets `__CFBundleIdentifier=com.anthropic.claudefordesktop` for its child processes, so the function sends it to personal. just opening the panel doesn't do anything either way. it's only an issue if you run `claude` in it.
+**the desktop app's terminal panel.** the app has a built-in terminal, and it runs your normal `.zshrc`. without the bundle id check above, typing `claude` in there would start a work session inside the personal app. the app sets `__CFBundleIdentifier=com.anthropic.claudefordesktop` for its child processes, so the function sends it to personal. opening the panel by itself changes nothing. it only matters if you run `claude` in it.
 
 **VS Code.** this is the kind of hole the alias left. the extension doesn't go through your `.zshrc`, so it needs the variable handed to it directly. two settings, because the extension and the integrated terminal are separate:
 
@@ -98,11 +98,11 @@ the variable only exists for that one command. nothing leaks into the rest of th
 }
 ```
 
-**the desktop app itself.** it uses `~/.claude` and handles login on its own. one thing that threw me: `claude auth status` against `~/.claude` says you're logged out. that's expected. the app hands its sessions their auth directly, so the CLI login in that folder is empty.
+**the desktop app itself.** it uses `~/.claude` and handles login on its own. one thing threw me. `claude auth status` against `~/.claude` says you're logged out. that's expected. the app hands its sessions their auth directly, so the CLI login in that folder is empty.
 
 ## a tripwire
 
-routing works until it doesn't. i wanted something that yells the moment a session lands on the wrong account, instead of me finding out a week later.
+routing works until it doesn't. i wanted something that yells the moment a session lands on the wrong account, instead of finding out a week later.
 
 claude code has hooks. a `SessionStart` hook runs a script when a session starts, and whatever it prints can go to the screen and into the model's context. so i wrote one that checks where it is and who it's signed in as:
 
@@ -153,8 +153,8 @@ fi
 a few notes on that:
 
 - the desktop app sets `CLAUDE_CODE_ENTRYPOINT=claude-desktop` and `CLAUDE_CODE_USER_EMAIL` for its sessions. the CLI doesn't set the email, so the script falls back to reading `oauthAccount.emailAddress` out of the profile's `.claude.json`. `plutil` reads json fine and ships with macOS, so no `jq` needed.
-- the personal profile's global config is `~/.claude.json` (next to the folder, not in it). any other config dir keeps it inside, at `<dir>/.claude.json`. that tripped me up for a minute.
-- it checks both directions. wrong folder for the surface, and wrong account for the folder.
+- the personal profile's global config is `~/.claude.json`, which sits next to the folder, not inside it. any other config directory keeps it inside, at `<dir>/.claude.json`. that tripped me up for a minute.
+- it checks both directions: wrong folder for the entry point, and wrong account for the folder.
 - `systemMessage` is what you see. `additionalContext` is what the model sees. i use both.
 
 register it in each profile's `settings.json`:
@@ -176,7 +176,7 @@ i keep one copy of the script. `~/.claude-work/hooks` is a symlink to `~/.claude
 
 ## always say who you are
 
-the tripwire only spoke up when something was wrong. then i figured, why not have every session just tell me. that's what the banner line in the script is for. every session now starts with something like:
+the tripwire only went off when a session was on the wrong account. then i figured, why not have every session just tell me. that's what the banner line in the script is for. every session now starts with something like:
 
 ```
 Claude account: me@company.com (work profile, ~/.claude-work)
@@ -236,12 +236,12 @@ once the accounts were split, i went looking for anything that still crossed ove
 ## gotchas
 
 - **don't click "import CLI sessions"** if you run separate profiles. it imports whatever the CLI side has, and that's your other account.
-- **scripts that call `claude` non-interactively** (no `.zshrc`, so no function) land on `~/.claude`, which has no CLI login. they fail instead of quietly running on the wrong account. i'll take that.
+- **scripts that call `claude` non-interactively** don't load `.zshrc`, so they never see the function. they land on `~/.claude`, which has no CLI login. they fail instead of quietly running on the wrong account. i'll take that.
 - **check with `/status`.** after the last round of fixes i ran `/status` in each terminal session i already had open, and every one showed the work account. no restarts needed.
-- **write the rules down where the agent can see them.** my global CLAUDE.md has a short table: which folder, which account, which surface, and "if this doesn't match, say so immediately." the hook enforces it, the table explains it.
+- **write the rules down where the agent can see them.** my global CLAUDE.md has a short table: which folder, which account, which entry point, and "if this doesn't match, say so immediately." the hook catches it, the table explains it.
 
 ## where it landed
 
-every surface goes to one account. every session says which one when it starts, and the status line keeps saying it. if something drifts, the first thing i see is a mismatch warning, not a week of transcripts in the wrong folder.
+every entry point goes to one account. every session says which one when it starts, and the status line keeps saying it. if something drifts, the first thing i see is a mismatch warning, not a week of transcripts in the wrong folder.
 
 took longer than it should've. mostly because the first fix made it worse, and then i clicked a button.
