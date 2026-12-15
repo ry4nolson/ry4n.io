@@ -18,7 +18,16 @@ sizes:
   - label: 6"
     each: 213
     untested: true        # shows "untested"
+  - label: Slider tray
+    each: 48
+    quantity: { min: 1, max: 9, default: 9 }  # optional, its own how-many. picking it starts full
+    say:                  # optional, swaps in its own words for the {tokens} below
+      prep: Spray the silicone tray lightly.
 defaultSize: 0            # which size starts picked, counting from 0
+
+# words for your own {tokens} in steps (titles and timer labels too). a size's say wins.
+say:
+  prep: Grease the pans with soft butter.
 
 # the ingredient amounts below make this many grams of dough
 dough: 426
@@ -63,7 +72,7 @@ ovens:
     time: [15-20 min, about 20 min]
 
 # do = the instruction, done = "move on when". only do is required.
-# tokens fill in from what's picked: {pieces} {noun} {size} {each} {total} {oven} {temp} {rack} {bake}
+# tokens fill in from what's picked: {pieces} {noun} {size} {each} {total} {oven} {temp} {rack} {bake}, plus any say: words
 # a line that starts with { needs quotes around it.
 steps:
   - title: Mix
