@@ -8,6 +8,16 @@ export interface RecipeSize {
   /** grams of dough per piece */
   each: number;
   untested?: boolean;
+  /** its own how-many limits, like a 9 cavity tray. falls back to the recipe's */
+  quantity?: RecipeQuantity;
+  /** words for {tokens} that change with the size, over the recipe's `say` */
+  say?: Record<string, string>;
+}
+
+export interface RecipeQuantity {
+  min: number;
+  max: number;
+  default: number;
 }
 
 /**
@@ -89,8 +99,10 @@ export interface Recipe {
   time?: string;
   /** what one piece is called: bun, roll */
   noun: [string, string];
-  quantity: { min: number; max: number; default: number };
+  quantity: RecipeQuantity;
   sizes: RecipeSize[];
+  /** default words for {tokens}, sizes can override them */
+  say: Record<string, string>;
   defaultSize: number;
   /** grams of dough the ingredient amounts make */
   dough: number;
@@ -147,17 +159,33 @@ function parsePhoto(v: unknown): RecipeStep["photo"] {
 
 const list = (v: unknown): Raw[] => (Array.isArray(v) ? (v as Raw[]) : []);
 
+function parseQuantity(v: unknown, fallback = { min: 1, max: 12 }): RecipeQuantity {
+  const q = (v ?? {}) as Raw;
+  const min = num(q.min) ?? fallback.min;
+  const max = num(q.max) ?? fallback.max;
+  return { min, max, default: Math.min(max, Math.max(min, num(q.default) ?? min)) };
+}
+
+function parseSay(v: unknown): Record<string, string> {
+  if (!v || typeof v !== "object") return {};
+  return Object.fromEntries(Object.entries(v as Raw).flatMap(([k, x]) => (str(x) === undefined ? [] : [[k, str(x)!]])));
+}
+
+/** the how-many limits for a size */
+export function quantityFor(recipe: Recipe, size: number): RecipeQuantity {
+  return recipe.sizes[size]?.quantity ?? recipe.quantity;
+}
+
 export function parseRecipe(data: Raw): Recipe {
   const sizes: RecipeSize[] = list(data.sizes).map((s) => ({
     label: str(s.label) ?? "",
     detail: str(s.detail),
     each: num(s.each) ?? 0,
     untested: s.untested === true,
+    quantity: s.quantity && typeof s.quantity === "object" ? parseQuantity(s.quantity) : undefined,
+    say: s.say ? parseSay(s.say) : undefined,
   }));
   const n = Math.max(1, sizes.length);
-  const q = (data.quantity ?? {}) as Raw;
-  const min = num(q.min) ?? 1;
-  const max = num(q.max) ?? 12;
   const noun = str(data.noun) ?? "piece";
 
   const ingredients: RecipeIngredient[] = (Array.isArray(data.ingredients) ? data.ingredients : []).map((ing) => {
@@ -227,8 +255,9 @@ export function parseRecipe(data: Raw): Recipe {
     yield: str(data.yield),
     time: str(data.time),
     noun: [noun, str(data.nouns) ?? `${noun}s`],
-    quantity: { min, max, default: Math.min(max, Math.max(min, num(q.default) ?? min)) },
+    quantity: parseQuantity(data.quantity),
     sizes,
+    say: parseSay(data.say),
     defaultSize: Math.min(n - 1, num(data.defaultSize) ?? 0),
     dough: num(data.dough) ?? 0,
     ingredients,
@@ -401,6 +430,8 @@ export function fillTokens(text: string, recipe: Recipe, qty: number, size: numb
   const s = recipe.sizes[size];
   const o = recipe.ovens[oven];
   const values: Record<string, string | undefined> = {
+    ...recipe.say,
+    ...s?.say,
     pieces: String(qty),
     noun: qty === 1 ? recipe.noun[0] : recipe.noun[1],
     size: s?.label,
@@ -414,8 +445,9 @@ export function fillTokens(text: string, recipe: Recipe, qty: number, size: numb
     bake: o?.time[size],
     rack: o?.rack,
   };
-  return text
-    .replace(/\{(\w+)\}/g, (whole, key: string) => values[key] ?? whole)
+  const swap = (t: string) => t.replace(/\{(\w+)\}/g, (whole, key: string) => values[key] ?? whole);
+  // twice, so a size's `say` words can carry tokens of their own
+  return swap(swap(text))
     .replace(/ {2,}/g, " ")
     .trim();
 }

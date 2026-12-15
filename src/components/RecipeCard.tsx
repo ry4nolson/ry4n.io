@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { doughShrink, factValue, fillTokens, minutesRange, ovenHeat, scaleIngredient, type Recipe } from "~/lib/recipe";
+import {
+  doughShrink,
+  factValue,
+  fillTokens,
+  minutesRange,
+  ovenHeat,
+  quantityFor,
+  scaleIngredient,
+  type Recipe,
+} from "~/lib/recipe";
 
 /* everything the cook touches, saved per recipe so a locked phone doesn't wipe it */
 interface CookState {
@@ -215,9 +224,10 @@ export function RecipeCard({ slug, recipe }: { slug: string; recipe: Recipe }) {
   const { unlock, ring } = useAlarm();
   const wake = useWakeLock();
 
-  const { min, max } = recipe.quantity;
-  const qty = state.qty < 0 ? recipe.quantity.default : Math.min(max, Math.max(min, state.qty));
   const sizeIdx = state.size < 0 ? recipe.defaultSize : Math.min(state.size, recipe.sizes.length - 1);
+  const limits = quantityFor(recipe, sizeIdx);
+  const { min, max } = limits;
+  const qty = state.qty < 0 ? limits.default : Math.min(max, Math.max(min, state.qty));
   const ovenIdx = Math.min(state.oven, Math.max(0, recipe.ovens.length - 1));
   const size = recipe.sizes[sizeIdx];
   const skipKey = state.skip.join(",");
@@ -296,12 +306,13 @@ export function RecipeCard({ slug, recipe }: { slug: string; recipe: Recipe }) {
       .map(([k, start]) => [Number(k), start] as const)
       .sort((a, b) => a[1] + timerMinutes(a[0]) * 60_000 - (b[1] + timerMinutes(b[0]) * 60_000))[0];
     const left = start + timerMinutes(k) * 60_000 - now;
-    const label = recipe.steps[k]?.timer?.label ?? "timer";
+    const label = fill(recipe.steps[k]?.timer?.label ?? "timer");
     document.title = left > 0 ? `${clock(left)} ${label}` : `DONE: ${label}`;
     return () => {
       document.title = original;
     };
-  }, [now, state.timers, timerMinutes, recipe.steps]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, state.timers, timerMinutes, recipe.steps, sizeIdx]);
 
   const current = recipe.steps.findIndex((_, i) => !state.done.includes(i));
   const weighed = parseFloat(state.weighed);
@@ -364,7 +375,14 @@ export function RecipeCard({ slug, recipe }: { slug: string; recipe: Recipe }) {
             <Segmented
               label="size"
               value={sizeIdx}
-              onChange={(v) => set({ size: v, weighed: "" })}
+              onChange={(v) =>
+                // a size with its own count (a 9 cavity tray) starts full, and so does leaving one
+                set({
+                  size: v,
+                  weighed: "",
+                  ...(recipe.sizes[v]?.quantity || size?.quantity ? { qty: -1 } : {}),
+                })
+              }
               options={recipe.sizes.map((sz, i) => ({
                 value: i,
                 label: sz.label,
@@ -589,7 +607,7 @@ export function RecipeCard({ slug, recipe }: { slug: string; recipe: Recipe }) {
                     </button>
                     <div className={`grid gap-x-6 gap-y-3 ${step.done ? "md:grid-cols-[1fr_minmax(0,0.8fr)]" : ""}`}>
                       <div>
-                        {step.title && <p className="text-xl font-extrabold tracking-tight">{step.title}</p>}
+                        {step.title && <p className="text-xl font-extrabold tracking-tight">{fill(step.title)}</p>}
                         <p className="leading-7 text-ink/85">{fill(step.do)}</p>
                       </div>
                       {step.done && (
@@ -630,7 +648,7 @@ export function RecipeCard({ slug, recipe }: { slug: string; recipe: Recipe }) {
                                 {over ? `+${clock(-left)}` : clock(left)}
                               </span>
                               <span className="font-mono text-sm font-bold">
-                                {over ? `${step.timer.label}: check it` : step.timer.label}
+                                {over ? `${fill(step.timer.label)}: check it` : fill(step.timer.label)}
                               </span>
                               <button
                                 type="button"
@@ -650,7 +668,7 @@ export function RecipeCard({ slug, recipe }: { slug: string; recipe: Recipe }) {
                                 <circle cx="8" cy="9" r="5.5" />
                                 <path d="M8 6v3l2 1.5M6.5 1.5h3" strokeLinecap="round" />
                               </svg>
-                              {step.timer.label}, {mins} min
+                              {fill(step.timer.label)}, {mins} min
                             </button>
                           )}
                           {step.timer.hint && <span className="font-mono text-xs text-ink/50">{fill(step.timer.hint)}</span>}
