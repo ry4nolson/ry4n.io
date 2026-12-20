@@ -3,6 +3,7 @@ import { data, Link, useLoaderData } from "react-router";
 import type { Route } from "./+types/post";
 import { formatDate } from "~/components/PostList";
 import { PhotoTodo, RecipeCard } from "~/components/RecipeCard";
+import { splitTabBlocks, TabBlockView } from "~/components/TabPlayer";
 import { getPost } from "~/lib/posts.server";
 import { tagInfo } from "~/lib/tags";
 
@@ -100,7 +101,16 @@ export default function PostPage() {
             )}
           </aside>
         )}
-        <div className={`prose-site min-w-0 ${narrow ? "max-w-none" : "max-w-3xl"}`} dangerouslySetInnerHTML={{ __html: post.html }} />
+        <div className={`min-w-0 ${narrow ? "max-w-none" : "max-w-3xl"}`}>
+          {/* ```tab fences come through as placeholders, everything else is plain prose */}
+          {splitTabBlocks(post.html).map((seg, i) =>
+            "tab" in seg ? (
+              <TabBlockView key={i} block={seg.tab} />
+            ) : (
+              <div key={i} className="prose-site" dangerouslySetInnerHTML={{ __html: seg.html }} />
+            )
+          )}
+        </div>
       </div>
 
       <footer className="mt-16 flex flex-wrap gap-3 border-t border-ink/15 pt-8">

@@ -19,5 +19,23 @@ Regular markdown here.
 
 - The first tag decides the tile color and which filter it lives under. Tags are defined in `src/lib/tags.ts`.
 - `type: recipe` turns the page into a cook-along card: quantity and size pickers that scale the amounts, grams/cups and oven toggles, checkable ingredients (with optional ones you can skip), steps with "move on when" cues, built-in timers with alarms, and a dough split calculator. Progress saves in the browser. Copy `_recipe-template.md`, it documents every field. Old recipes with plain string ingredients and no `steps` still get the simple card.
+- ` ```tab ` fences turn into interactive tab players (rendered tab, play button, speed, loop, click). Yaml inside. `5:7>` is string 5, fret 7, accented. Strings count guitar style, 6 is the low one. Non-accented notes are palm muted unless `pm: false`. `|` is just for reading, bar lines come from the meter. Tunings: E standard, Drop D, D standard, Drop C, C standard.
+
+  ```tab
+  title: optional label above it
+  mixer: true              # chug/accent sliders, "accents only", "hum the melody"
+  riffs:
+    - name: Laid to Rest
+      by: Lamb of God
+      tuning: Drop D
+      meter: 12/8
+      meters: [3/4]        # optional, lets the reader recount it
+      bpm: 115             # in the meter's beat (dotted quarter for 12/8)
+      tab: "5:5> 6:5 6:0 6:5 5:5> 6:5"
+      note: optional line under the tab
+  caption: optional line under the block
+  ```
+
+  `kind: builder` makes a four-note riff builder instead, see the metal riff post for the fields.
 - `draft: true` hides the post everywhere except `npm run dev`. Delete the line to publish.
 - Files starting with `_` and this README are ignored.
