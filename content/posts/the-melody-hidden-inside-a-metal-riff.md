@@ -104,7 +104,7 @@ riffs:
     tuning: Drop D
     meter: 12/8
     bpm: 115
-    tab: "5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5"
+    tab: "5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5"
 caption: simplified. i kept the same low figure under every accent so the melody is the only thing moving. the real parts do more than this.
 ```
 
