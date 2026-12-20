@@ -27,23 +27,23 @@ different notes. pretty sure they're not even counted the same. but they move th
 | time signature | 3/4 | 12/8 |
 | where it starts | C minor | D, leaning Phrygian |
 
-then you look at the first six notes and it's obvious. this is just the two strings each riff uses.
+then you look at the tab and it's obvious. this is just the two strings each riff uses.
 
 ```tab
-title: the first six notes. hit play on either one.
+title: the first twelve notes. hit play on either one.
 riffs:
   - name: Panic Hysteric
     by: The Black Dahlia Murder
     tuning: C standard
     meter: 3/4
     bpm: 200
-    tab: "5:7> 6:3 6:0 6:3 5:7> 6:3"
+    tab: "5:7> 6:3 6:0 6:3 5:7> 6:3 | 5:7> 6:3 6:0 6:3 5:7> 6:3"
   - name: Laid to Rest
     by: Lamb of God
     tuning: Drop D
     meter: 12/8
     bpm: 115
-    tab: "5:5> 6:5 6:0 6:5 5:5> 6:5"
+    tab: "5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:5> 6:5 6:0 6:5 5:5> 6:5"
 caption: orange notes are the accents that ring. the ghosted ones are palm muted. tempos are by ear, so use the speed slider.
 ```
 
