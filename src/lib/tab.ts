@@ -45,6 +45,8 @@ export interface Riff {
   pm: boolean;
   steps: TabStep[];
   note?: string;
+  /** optional sections the reader can flip between. the first one shows by default. */
+  parts?: { label: string; steps: TabStep[]; note?: string }[];
 }
 
 export interface BuilderSpec {
@@ -107,7 +109,14 @@ function parseRiff(raw: Record<string, unknown>): Riff {
   const meter = parseMeter(raw.meter);
   const extra = Array.isArray(raw.meters) ? raw.meters.map(parseMeter) : [];
   const meters = [meter, ...extra.filter((m) => m.label !== meter.label)];
-  const steps = parseTab(String(raw.tab ?? ""));
+  const parts = Array.isArray(raw.parts)
+    ? (raw.parts as Record<string, unknown>[]).map((p, i) => ({
+        label: String(p.label ?? `part ${i + 1}`),
+        steps: parseTab(String(p.tab ?? "")),
+        note: p.note ? String(p.note) : undefined,
+      }))
+    : undefined;
+  const steps = parts?.length ? parts[0].steps : parseTab(String(raw.tab ?? ""));
   if (!steps.length) throw new Error(`tab block: riff "${raw.name}" has no tab`);
   return {
     name: String(raw.name ?? "riff"),
@@ -120,6 +129,7 @@ function parseRiff(raw: Record<string, unknown>): Riff {
     pm: raw.pm !== false,
     steps,
     note: raw.note ? String(raw.note) : undefined,
+    parts: parts?.length ? parts : undefined,
   };
 }
 
@@ -150,7 +160,7 @@ export function parseTabBlock(raw: Record<string, unknown>): TabBlock {
   }
   const list = Array.isArray(raw.riffs) ? raw.riffs : [raw];
   const riffs = list.map((r) => parseRiff(r as Record<string, unknown>));
-  const long = riffs.some((r) => r.steps.length > 12);
+  const long = riffs.some((r) => r.steps.length > 12 || r.parts?.some((p) => p.steps.length > 12));
   const layout = raw.layout === "side" || raw.layout === "stack" ? raw.layout : riffs.length > 1 && !long ? "side" : "stack";
   return { kind: "player", title, caption, mixer: raw.mixer === true, layout, riffs };
 }

@@ -33,6 +33,10 @@ Regular markdown here.
       bpm: 115             # in the meter's beat (dotted quarter for 12/8)
       tab: "5:5> 6:5 6:0 6:5 5:5> 6:5"
       note: optional line under the tab
+      parts:               # optional, replaces tab/note. the reader flips between them
+        - label: first half
+          tab: "..."
+          note: optional
   caption: optional line under the block
   ```
 

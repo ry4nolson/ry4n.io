@@ -93,11 +93,16 @@ mixer: true
 riffs:
   - name: Panic Hysteric
     by: The Black Dahlia Murder
-    note: "accents: C, G, Bb, Ab twice, then it moves up a string: C, B, Eb, D, F, B, Eb, D. bars 2 to 17 of the transcription."
     tuning: C standard
     meter: 3/4
     bpm: 220
-    tab: "5:7> 6:3 6:0 6:3 5:7> 6:3 | 6:7> 6:3 6:0 6:3 6:7> 6:3 | 5:5> 6:3 6:0 6:3 5:5> 6:3 | 5:3> 6:3 6:0 6:3 5:3> 6:3 | 5:7> 6:3 6:0 6:3 5:7> 6:3 | 6:7> 6:3 6:0 6:3 6:7> 6:3 | 5:5> 6:3 6:0 6:3 5:5> 6:3 | 5:3> 6:3 6:0 6:3 5:3> 6:3 | 5:7> 6:3 6:0 6:3 5:7> 6:3 | 5:6> 5:3 5:0 5:3 5:6> 5:3 | 4:5> 5:3 5:0 5:3 4:5> 5:3 | 4:4> 5:3 5:0 5:3 4:4> 5:3 | 4:7> 5:3 5:0 5:3 4:7> 5:3 | 5:6> 5:3 5:0 5:3 5:6> 5:3 | 4:5> 5:3 5:0 5:3 4:5> 5:3 | 4:4> 5:3 5:0 5:3 4:4> 5:3"
+    parts:
+      - label: first half
+        tab: "5:7> 6:3 6:0 6:3 5:7> 6:3 | 6:7> 6:3 6:0 6:3 6:7> 6:3 | 5:5> 6:3 6:0 6:3 5:5> 6:3 | 5:3> 6:3 6:0 6:3 5:3> 6:3 | 5:7> 6:3 6:0 6:3 5:7> 6:3 | 6:7> 6:3 6:0 6:3 6:7> 6:3 | 5:5> 6:3 6:0 6:3 5:5> 6:3 | 5:3> 6:3 6:0 6:3 5:3> 6:3"
+        note: "accents: C, G, Bb, Ab, twice. bars 2 to 9 of the transcription."
+      - label: second half
+        tab: "5:7> 6:3 6:0 6:3 5:7> 6:3 | 5:6> 5:3 5:0 5:3 5:6> 5:3 | 4:5> 5:3 5:0 5:3 4:5> 5:3 | 4:4> 5:3 5:0 5:3 4:4> 5:3 | 4:7> 5:3 5:0 5:3 4:7> 5:3 | 5:6> 5:3 5:0 5:3 5:6> 5:3 | 4:5> 5:3 5:0 5:3 4:5> 5:3 | 4:4> 5:3 5:0 5:3 4:4> 5:3"
+        note: "it moves up a string. accents: C, B, Eb, D, F, B, Eb, D. bars 10 to 17."
   - name: Laid to Rest
     by: Lamb of God
     note: "accents: D, Eb, Bb, A. bars 118 to 121 of the transcription."

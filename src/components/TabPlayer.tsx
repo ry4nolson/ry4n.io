@@ -486,10 +486,14 @@ function RiffCard({
   // when the reader recounts in a compound meter, keep the eighth notes moving at the same speed
   const bpm = (riff.bpm * riff.meter.per) / meter.per;
   const on = seqer.playing === id;
-  const live = useRef({ riff, meter, bpm });
-  live.current = { riff, meter, bpm };
+  const [partIdx, setPartIdx] = useState(0);
+  const part = riff.parts?.[partIdx];
+  const steps = part?.steps ?? riff.steps;
+  const note = part ? part.note : riff.note;
+  const live = useRef({ riff, steps, meter, bpm });
+  live.current = { riff, steps, meter, bpm };
   const seq = useCallback(
-    () => ({ steps: live.current.riff.steps, tuning: live.current.riff.tuning, meter: live.current.meter, bpm: live.current.bpm, pm: live.current.riff.pm }),
+    () => ({ steps: live.current.steps, tuning: live.current.riff.tuning, meter: live.current.meter, bpm: live.current.bpm, pm: live.current.riff.pm }),
     []
   );
 
@@ -506,8 +510,24 @@ function RiffCard({
         <PlayButton on={on} onClick={() => seqer.play(id, seq)} label={riff.name} />
       </div>
       <MeterSwitch meters={riff.meters} value={meterIdx} onChange={setMeterIdx} />
-      <TabGrid steps={riff.steps} tuning={riff.tuning} meter={meter} pm={riff.pm} pos={on ? seqer.pos : -1} hideChugs={mix.chugs === 0} />
-      {riff.note && <p className="font-mono text-xs leading-5 text-cream/55">{riff.note}</p>}
+      {riff.parts && riff.parts.length > 1 && (
+        <div role="radiogroup" aria-label="section" className="flex flex-wrap items-center gap-2 font-mono text-xs">
+          {riff.parts.map((p, i) => (
+            <button
+              key={p.label}
+              type="button"
+              role="radio"
+              aria-checked={i === partIdx}
+              onClick={() => setPartIdx(i)}
+              className={`rounded-full px-3 py-1 font-bold transition ${i === partIdx ? "bg-o text-ink" : "text-cream ring-1 ring-cream/30 hover:ring-cream"}`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <TabGrid steps={steps} tuning={riff.tuning} meter={meter} pm={riff.pm} pos={on ? seqer.pos : -1} hideChugs={mix.chugs === 0} />
+      {note && <p className="font-mono text-xs leading-5 text-cream/55">{note}</p>}
     </div>
   );
 }
