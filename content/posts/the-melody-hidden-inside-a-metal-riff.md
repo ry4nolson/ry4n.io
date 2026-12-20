@@ -100,15 +100,15 @@ riffs:
     tab: "5:7> 6:3 6:0 6:3 5:7> 6:3 | 5:2> 6:3 6:0 6:3 5:2> 6:3 | 5:5> 6:3 6:0 6:3 5:5> 6:3 | 5:3> 6:3 6:0 6:3 5:3> 6:3"
   - name: Laid to Rest
     by: Lamb of God
-    note: "accents: D, D, Eb, Eb"
+    note: "accents: D, Eb, A, A"
     tuning: Drop D
     meter: 12/8
     bpm: 115
-    tab: "5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5"
+    tab: "5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5 | 6:7> 6:5 6:0 6:5 6:7> 6:5 | 6:7> 6:5 6:0 6:5 6:7> 6:5 | 5:0> 6:5 6:0 6:5 5:0> 6:5 | 5:0> 6:5 6:0 6:5 5:0> 6:5"
 caption: simplified. i kept the same low figure under every accent so the melody is the only thing moving. the real parts do more than this.
 ```
 
-per the transcriptions, Brandon moves the high note through C, G, Bb and Ab in the first few phrases of *Panic Hysteric*. Lamb of God sits on D for a while, then steps up a half step to Eb, then works the lower register.
+per the transcriptions, Brandon moves the high note through C, G, Bb and Ab in the first few phrases of *Panic Hysteric*. Lamb of God gives each note a whole bar. D, up a half step to Eb, then down to A on the low string, then the same A on the open string.
 
 that's a big part of why they feel different. Black Dahlia changes the accent every cell. Lamb of God parks on an idea before it moves.
 
