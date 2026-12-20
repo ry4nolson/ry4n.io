@@ -36,15 +36,15 @@ riffs:
     by: The Black Dahlia Murder
     tuning: C standard
     meter: 3/4
-    bpm: 200
-    tab: "5:7> 6:3 6:0 6:3 5:7> 6:3 | 5:7> 6:3 6:0 6:3 5:7> 6:3"
+    bpm: 220
+    tab: "5:7> 6:3 6:0 6:3 5:7> 6:3 | 6:7> 6:3 6:0 6:3 6:7> 6:3"
   - name: Laid to Rest
     by: Lamb of God
     tuning: Drop D
     meter: 12/8
     bpm: 133
     tab: "5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:5> 6:5 6:0 6:5 5:5> 6:5"
-caption: orange notes are the accents that ring. the ghosted ones are palm muted. laid to rest's tempo is from the tab. panic hysteric's is by ear, so use the speed slider.
+caption: orange notes are the accents that ring. the ghosted ones are palm muted. tempos are from the tabs. use the speed slider if that's too fast.
 ```
 
 the frets are different. the shape isn't. high note, down to a fretted note on the low string, open string, fretted note, back up to the high note, then one more low note that sets up the next lap. even the palm muting lands in the same spots.
@@ -93,11 +93,11 @@ mixer: true
 riffs:
   - name: Panic Hysteric
     by: The Black Dahlia Murder
-    note: "accents: C, G, Bb, Ab"
+    note: "accents: C, G, Bb, Ab twice, then it moves up a string: C, B, Eb, D, F, B, Eb, D. bars 2 to 17 of the transcription."
     tuning: C standard
     meter: 3/4
-    bpm: 200
-    tab: "5:7> 6:3 6:0 6:3 5:7> 6:3 | 5:2> 6:3 6:0 6:3 5:2> 6:3 | 5:5> 6:3 6:0 6:3 5:5> 6:3 | 5:3> 6:3 6:0 6:3 5:3> 6:3"
+    bpm: 220
+    tab: "5:7> 6:3 6:0 6:3 5:7> 6:3 | 6:7> 6:3 6:0 6:3 6:7> 6:3 | 5:5> 6:3 6:0 6:3 5:5> 6:3 | 5:3> 6:3 6:0 6:3 5:3> 6:3 | 5:7> 6:3 6:0 6:3 5:7> 6:3 | 6:7> 6:3 6:0 6:3 6:7> 6:3 | 5:5> 6:3 6:0 6:3 5:5> 6:3 | 5:3> 6:3 6:0 6:3 5:3> 6:3 | 5:7> 6:3 6:0 6:3 5:7> 6:3 | 5:6> 5:3 5:0 5:3 5:6> 5:3 | 4:5> 5:3 5:0 5:3 4:5> 5:3 | 4:4> 5:3 5:0 5:3 4:4> 5:3 | 4:7> 5:3 5:0 5:3 4:7> 5:3 | 5:6> 5:3 5:0 5:3 5:6> 5:3 | 4:5> 5:3 5:0 5:3 4:5> 5:3 | 4:4> 5:3 5:0 5:3 4:4> 5:3"
   - name: Laid to Rest
     by: Lamb of God
     note: "accents: D, Eb, Bb, A. bars 118 to 121 of the transcription."
@@ -105,10 +105,10 @@ riffs:
     meter: 12/8
     bpm: 133
     tab: "5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:5> 6:5 6:0 6:5 5:5> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5 | 6:8> 6:7 6:5 6:7 6:8> 6:7 | 6:8> 6:7 6:5 6:7 6:8> 6:7 | 5:0> 6:5 6:1 6:0 5:0> 6:1 | 5:0> 6:5 6:1 6:0 5:0> 6:1"
-caption: laid to rest is straight from the tab. panic hysteric is simplified, same low figure under every accent so the melody is the only thing moving.
+caption: both are straight from the tabs.
 ```
 
-per the transcriptions, Brandon moves the high note through C, G, Bb and Ab in the first few phrases of *Panic Hysteric*. Lamb of God gives each note a whole bar. D, up a half step to Eb, then the whole thing drops to the low string with Bb on top, then an open A over a different low pattern.
+per the transcriptions, Brandon moves the high note through C, G, Bb and Ab in the first few phrases of *Panic Hysteric*. then the whole figure jumps up a string and the melody goes somewhere else. Lamb of God gives each note a whole bar. D, up a half step to Eb, then the whole thing drops to the low string with Bb on top, then an open A over a different low pattern.
 
 that's a big part of why they feel different. Black Dahlia changes the accent every cell. Lamb of God parks on an idea before it moves.
 
