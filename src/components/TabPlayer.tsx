@@ -138,7 +138,6 @@ function useSequencer(mix: Mix) {
       }
       void audio.resume();
       const s = seq();
-      audio.prepare(s.steps.flatMap((st) => st.notes.map((n) => pitchOf(s.tuning, n))));
       const r = {
         id,
         seq,
@@ -153,8 +152,13 @@ function useSequencer(mix: Mix) {
       run.current = r;
       stopOther = stop;
       setPlaying(id);
-      schedule();
-      r.timer = window.setInterval(schedule, 25);
+      // first play fetches the samples. start the clock once they're in.
+      void audio.prepare(s.steps.flatMap((st) => st.notes.map((n) => pitchOf(s.tuning, n)))).then(() => {
+        if (run.current !== r) return;
+        r.next = audio.ctx.currentTime + 0.06;
+        schedule();
+        r.timer = window.setInterval(schedule, 25);
+      });
       const frame = () => {
         const now = audio.ctx.currentTime;
         let cur = -1;

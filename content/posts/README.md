@@ -36,6 +36,8 @@ Regular markdown here.
   caption: optional line under the block
   ```
 
+  the sound comes from `public/audio/guitar/fluid/` (left) and `public/audio/guitar/musyng/` (right), one mp3 per midi note, `34.mp3` through `66.mp3` (Bb1 to F#4). drop your own recordings in with the same names to replace them, one take per side. record them already amped. missing notes get repitched from the nearest one, and if nothing loads it falls back to a built-in synth.
+
   `kind: builder` makes a four-note riff builder instead, see the metal riff post for the fields.
 - `draft: true` hides the post everywhere except `npm run dev`. Delete the line to publish.
 - Files starting with `_` and this README are ignored.

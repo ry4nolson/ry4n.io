@@ -1,8 +1,9 @@
-/* a distorted rhythm guitar in the browser, no samples.
-   plucked string model (karplus-strong with pick position and a pick click), then per side:
-   tight + tube screamer push, two clipping stages, tone stack, and a speaker cab impulse.
-   every note is played twice, panned hard left and right with a little human slop, like a
-   double-tracked metal rhythm part. plus a hum voice for the hidden melody and a click. browser only. */
+/* a double-tracked distorted rhythm guitar in the browser.
+   main sound: sampled distortion guitar from two free soundfonts (FluidR3 GM, CC BY 3.0, and
+   MusyngKite, CC BY-SA 3.0, both via github.com/gleitz/midi-js-soundfonts), one per side, panned
+   hard left and right with a little human slop. palm mutes are the same samples choked and darkened.
+   if the samples can't load, it falls back to a plucked string model through a modeled amp and cab.
+   plus a hum voice for the hidden melody and a click. browser only. */
 
 const freq = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
 
@@ -79,6 +80,9 @@ export class RiffAudio {
   private amps: [GainNode, GainNode];
   private clean: GainNode;
   private plucks = new Map<string, AudioBuffer>();
+  private samples = new Map<string, { buf: AudioBuffer; onset: number }>();
+  private loading = new Map<string, Promise<void>>();
+  private sampleBus: [GainNode, GainNode];
   private ringing = new Map<string, { gain: GainNode; src: AudioBufferSourceNode }>();
   private hum: { osc: OscillatorNode; gain: GainNode } | null = null;
 
@@ -166,6 +170,29 @@ export class RiffAudio {
     };
     this.amps = [rig(-0.85), rig(0.85)];
 
+    // the samples are already distorted. just tame the fizz and pan them.
+    const bus = (pan: number): GainNode => {
+      const input = ctx.createGain();
+      input.gain.value = 0.38;
+      const lows = ctx.createBiquadFilter();
+      lows.type = "highpass";
+      lows.frequency.value = 70;
+      const thump = ctx.createBiquadFilter();
+      thump.type = "peaking";
+      thump.frequency.value = 120;
+      thump.Q.value = 1;
+      thump.gain.value = 2.5;
+      const fizz = ctx.createBiquadFilter();
+      fizz.type = "lowpass";
+      fizz.frequency.value = 6500;
+      fizz.Q.value = 0.6;
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = pan;
+      input.connect(lows).connect(thump).connect(fizz).connect(panner).connect(comp);
+      return input;
+    };
+    this.sampleBus = [bus(-0.8), bus(0.8)];
+
     this.clean = ctx.createGain();
     this.clean.gain.value = 1;
     this.clean.connect(comp);
@@ -226,12 +253,53 @@ export class RiffAudio {
     return buf;
   }
 
-  /** warm the cache so the first hit doesn't stutter */
-  prepare(midis: number[]) {
-    [...new Set(midis)].forEach((m) => {
-      this.pluck(m, 0);
-      this.pluck(m, 1);
-    });
+  private static FONTS = ["fluid", "musyng"] as const;
+  private static RANGE = [34, 66] as const;
+
+  private loadSample(font: string, midi: number): Promise<void> {
+    const key = `${font}:${midi}`;
+    let p = this.loading.get(key);
+    if (p) return p;
+    p = fetch(`/audio/guitar/${font}/${midi}.mp3`)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((data) => this.ctx.decodeAudioData(data))
+      .then((buf) => {
+        // mp3s start with a little silence. find the pick so timing is tight. normalize the level.
+        const d = buf.getChannelData(0);
+        let peak = 0;
+        for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+        let onset = 0;
+        while (onset < d.length && Math.abs(d[onset]) < peak * 0.05) onset++;
+        const scale = peak > 0 ? 0.8 / peak : 1;
+        for (let c = 0; c < buf.numberOfChannels; c++) {
+          const ch = buf.getChannelData(c);
+          for (let i = 0; i < ch.length; i++) ch[i] *= scale;
+        }
+        this.samples.set(key, { buf, onset: Math.max(0, onset - 32) / buf.sampleRate });
+      })
+      .catch(() => {
+        /* missing note, the nearest one gets repitched */
+      });
+    this.loading.set(key, p);
+    return p;
+  }
+
+  /** load what a riff needs before it starts, then grab the rest of the neck in the background */
+  async prepare(midis: number[]) {
+    const need = [...new Set(midis)].filter((m) => m >= RiffAudio.RANGE[0] && m <= RiffAudio.RANGE[1]);
+    await Promise.all(RiffAudio.FONTS.flatMap((f) => need.map((m) => this.loadSample(f, m))));
+    for (let m = RiffAudio.RANGE[0]; m <= RiffAudio.RANGE[1]; m++) RiffAudio.FONTS.forEach((f) => void this.loadSample(f, m));
+  }
+
+  private nearestSample(side: Side, midi: number) {
+    const font = RiffAudio.FONTS[side];
+    for (let d = 0; d <= 4; d++) {
+      for (const m of d ? [midi - d, midi + d] : [midi]) {
+        const hit = this.samples.get(`${font}:${m}`);
+        if (hit) return { ...hit, rate: Math.pow(2, (midi - m) / 12) };
+      }
+    }
+    return null;
   }
 
   private choke(key: string, at: number) {
@@ -254,6 +322,8 @@ export class RiffAudio {
     const t = at + Math.random() * 0.009;
     this.choke(key, t);
     if (level <= 0.001) return;
+    const sample = this.nearestSample(side, n.midi);
+    if (sample) return this.sampleVoice(n, t, level, side, key, sample);
     const src = ctx.createBufferSource();
     src.buffer = this.pluck(n.midi, side);
     src.playbackRate.value = 1 + (side ? 1 : -1) * 0.0012 + (Math.random() - 0.5) * 0.0008;
@@ -271,6 +341,30 @@ export class RiffAudio {
     src.connect(tone).connect(gain).connect(this.amps[side]);
     src.start(t);
     src.stop(t + (n.muted ? 0.35 : 2.3));
+    this.ringing.set(key, { gain, src });
+    src.onended = () => {
+      if (this.ringing.get(key)?.src === src) this.ringing.delete(key);
+    };
+  }
+
+  private sampleVoice(n: PlayNote, t: number, level: number, side: Side, key: string, sample: { buf: AudioBuffer; onset: number; rate: number }) {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = sample.buf;
+    src.playbackRate.value = sample.rate * (1 + (side ? 1 : -1) * 0.001);
+    const tone = ctx.createBiquadFilter();
+    tone.type = "lowpass";
+    // palm mute: the hand on the bridge kills the top and the sustain, the thump stays
+    tone.frequency.value = n.muted ? 1300 : 14000;
+    tone.Q.value = n.muted ? 1.1 : 0.5;
+    const gain = ctx.createGain();
+    const peak = (n.muted ? 1.25 : 1) * level * (0.88 + Math.random() * 0.12);
+    gain.gain.setValueAtTime(peak, t);
+    if (n.muted) gain.gain.setTargetAtTime(0, t + 0.05, 0.045);
+    else gain.gain.setTargetAtTime(peak * 0.6, t + 0.15, 0.6);
+    src.connect(tone).connect(gain).connect(this.sampleBus[side]);
+    src.start(t, sample.onset);
+    src.stop(t + (n.muted ? 0.4 : 2.5));
     this.ringing.set(key, { gain, src });
     src.onended = () => {
       if (this.ringing.get(key)?.src === src) this.ringing.delete(key);

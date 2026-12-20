@@ -165,3 +165,5 @@ i heard the connection long before i could explain it. now i can.
 - [Guitar World: using an open-string pedal tone to build heavy single-note riffs](https://www.guitarworld.com/lessons/metal-life-how-use-open-string-pedal-tone-build-heavy-single-note-riffs)
 
 *this is based on transcriptions and my ears. i'm not saying either band was influenced by the other or that this is what the guitarists were thinking.*
+
+*the players use distortion guitar samples from the FluidR3 GM (CC BY 3.0) and MusyngKite (CC BY-SA 3.0) soundfonts, via [midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts).*
