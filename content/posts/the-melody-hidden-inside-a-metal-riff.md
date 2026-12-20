@@ -127,16 +127,6 @@ turns out there are names for all of this.
 
 none of that is new. what was new for me was seeing them all stacked up in two songs i already knew.
 
-## more riffs like this
-
-once i started listening for it, it kept showing up. not all of these use the same six-note cell, but they all have a melody coming out of a rhythm part.
-
-- **Lamb of God, "Ruin."** the opening riff. high accents over low D chugs. [tab](https://www.guitartabs.cc/tabs/l/lamb_of_god/ruin_tab.html)
-- **At the Gates, "Blinded by Fear."** the verse riff. listen to the melody moving over the low strings. [playthrough with tab](https://www.youtube.com/watch?v=8kSszco5AqY)
-- **As I Lay Dying, "Through Struggle."** around 0:46 a longer melody comes out of the rhythm part. [lesson](https://www.youtube.com/watch?v=NsZyqh5p0Jk)
-- **Trivium, "Pull Harder on the Strings of Your Martyr."** heavy rhythm, upper notes that jump out. [lesson](https://www.youtube.com/watch?v=39u9-jquQ6w)
-- **Iron Maiden, "Wasted Years."** this one's flipped. the high open E is the pedal and the other notes move around it. [intro lesson](https://guitarcontrol.com/learn-to-play-the-intro-riff-for-wasted-years-by-iron-maiden/)
-
 ## using it
 
 here's what i'm taking from this. start with the melody, not the chug.
