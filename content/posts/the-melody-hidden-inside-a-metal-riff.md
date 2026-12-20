@@ -17,6 +17,8 @@ i was watching Brandon Ellis's playthrough of ["Panic Hysteric" by The Black Dah
 
 different notes. pretty sure they're not even counted the same. but they move the same way, and i wanted to know why.
 
+full disclosure: i'm not a theory guy. i heard it, couldn't explain it, and asked ChatGPT to break down why. Claude wrote this up and built the players. i checked the tabs against the transcriptions and fixed what the robots got wrong. the hearing it part was me.
+
 ## on paper, they shouldn't match
 
 | | Panic Hysteric | Laid to Rest |
