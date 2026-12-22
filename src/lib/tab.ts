@@ -63,8 +63,21 @@ export interface BuilderSpec {
   chug: number;
 }
 
+export const MODES = ["original", "melody", "one", "muted"] as const;
+export type ModeId = (typeof MODES)[number];
+
+/** one riff heard four ways: as written, accents only, every note the same pitch, everything palm muted */
+export interface ExperimentSpec {
+  riff: Riff;
+  /** the single note the last two modes are played on */
+  one: { string: number; fret: number };
+  /** real recordings, one loop per mode, all the same length as the tab. modes without a file use the sampled guitar. */
+  takes?: { bpm: number; offset: number; files: Partial<Record<ModeId, string>> };
+}
+
 export type TabBlock =
   | { kind: "player"; title?: string; caption?: string; mixer: boolean; layout: "side" | "stack"; riffs: Riff[] }
+  | { kind: "experiment"; title?: string; caption?: string; experiment: ExperimentSpec }
   | { kind: "builder"; title?: string; caption?: string; builder: BuilderSpec };
 
 export function parseMeter(value: unknown): Meter {
@@ -158,6 +171,16 @@ export function parseTabBlock(raw: Record<string, unknown>): TabBlock {
       },
     };
   }
+  if (raw.kind === "experiment") {
+    const riff = parseRiff(raw);
+    const one = parseTab(String(raw.one ?? ""))[0]?.notes[0];
+    if (!one) throw new Error('tab block: an experiment needs "one", the single note to play, like 6:8');
+    const t = raw.takes as Record<string, unknown> | undefined;
+    const files: Partial<Record<ModeId, string>> = {};
+    if (t) MODES.forEach((m) => t[m] && (files[m] = String(t[m])));
+    const takes = t && Object.keys(files).length ? { bpm: Number(t.bpm ?? riff.bpm), offset: Number(t.offset ?? 0), files } : undefined;
+    return { kind: "experiment", title, caption, experiment: { riff, one: { string: one.string, fret: one.fret }, takes } };
+  }
   const list = Array.isArray(raw.riffs) ? raw.riffs : [raw];
   const riffs = list.map((r) => parseRiff(r as Record<string, unknown>));
   const long = riffs.some((r) => r.steps.length > 12 || r.parts?.some((p) => p.steps.length > 12));
@@ -183,4 +206,14 @@ export function builderSteps(b: { high: number; low: number; chug: number }, acc
   const hi = (fret: number): TabStep => ({ notes: [{ string: b.high, fret, accent: true }] });
   const lo = (fret: number): TabStep => ({ notes: [{ string: b.low, fret, accent: false }] });
   return accents.flatMap((a) => [hi(a), lo(b.chug), lo(0), lo(b.chug), hi(a), lo(b.chug)]);
+}
+
+/** the same riff, reshaped for each listening mode. the step count never changes, so the playhead can carry over. */
+export function modeSteps(steps: TabStep[], one: { string: number; fret: number }, mode: ModeId): TabStep[] {
+  if (mode === "original" || mode === "melody") return steps;
+  return steps.map((st) => {
+    if (!st.notes.length) return st;
+    const accent = mode === "one" && st.notes.some((n) => n.accent);
+    return { notes: [{ string: one.string, fret: one.fret, accent }] };
+  });
 }

@@ -85,6 +85,9 @@ export class RiffAudio {
   private sampleBus: [GainNode, GainNode];
   private ringing = new Map<string, { gain: GainNode; src: AudioBufferSourceNode }>();
   private hum: { osc: OscillatorNode; gain: GainNode } | null = null;
+  private takes = new Map<string, AudioBuffer>();
+  private takeLoading = new Map<string, Promise<boolean>>();
+  private slices = new Set<{ gain: GainNode; src: AudioBufferSourceNode }>();
 
   constructor(ctx: BaseAudioContext = new AudioContext()) {
     this.ctx = ctx;
@@ -371,6 +374,68 @@ export class RiffAudio {
     };
   }
 
+  /* ---------- recorded takes ---------- */
+
+  /** fetch a real recording of a whole riff. resolves false if it isn't there. */
+  loadTake(url: string): Promise<boolean> {
+    let p = this.takeLoading.get(url);
+    if (p) return p;
+    p = fetch(url)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((data) => this.ctx.decodeAudioData(data))
+      .then((buf) => {
+        this.takes.set(url, buf);
+        return true;
+      })
+      .catch(() => false);
+    this.takeLoading.set(url, p);
+    return p;
+  }
+
+  hasTake(url: string) {
+    return this.takes.has(url);
+  }
+
+  /** play one eighth note's worth of a take. the sequencer calls this once per step, so the
+      speed slider, loop, click and playhead all work the same as they do with samples. */
+  slice(url: string, offset: number, dur: number, at: number, level: number) {
+    const buf = this.takes.get(url);
+    if (!buf || level <= 0.001) return;
+    const ctx = this.ctx;
+    // start a hair early so the fade-in is over before the pick lands
+    const lead = Math.min(0.005, offset);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const gain = ctx.createGain();
+    const start = Math.max(ctx.currentTime, at - lead);
+    const end = at + dur - 0.001;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(level, start + Math.max(lead, 0.002));
+    gain.gain.setValueAtTime(level, end - 0.004);
+    gain.gain.linearRampToValueAtTime(0, end);
+    src.connect(gain).connect(this.clean);
+    src.start(start, Math.max(0, offset - lead));
+    src.stop(end + 0.01);
+    const v = { gain, src };
+    this.slices.add(v);
+    src.onended = () => this.slices.delete(v);
+  }
+
+  /** stop whatever is still ringing at a given time. used when the reader flips modes mid-riff. */
+  chokeAll(at: number) {
+    [...this.ringing.keys()].forEach((k) => this.choke(k, at));
+    this.slices.forEach((v) => {
+      v.gain.gain.cancelScheduledValues(at);
+      v.gain.gain.setTargetAtTime(0, at, 0.006);
+      try {
+        v.src.stop(at + 0.06);
+      } catch {
+        /* already stopped */
+      }
+    });
+    this.slices.clear();
+  }
+
   note(n: PlayNote, at: number, level: number) {
     this.voice(n, at, level, 0);
     this.voice(n, at, level, 1);
@@ -420,7 +485,7 @@ export class RiffAudio {
   /** cut everything right now */
   silence() {
     const at = this.ctx.currentTime;
-    [...this.ringing.keys()].forEach((k) => this.choke(k, at));
+    this.chokeAll(at);
     this.humTo(null, at, 0);
   }
 }

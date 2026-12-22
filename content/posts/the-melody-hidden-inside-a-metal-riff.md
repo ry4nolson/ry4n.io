@@ -123,6 +123,58 @@ harmony too. the Black Dahlia cell keeps hitting a minor third (C down to Eb), s
 
 same rhythm. different melody. different feel.
 
+## the hidden rhythm
+
+i found this next part by accident, while actually learning to play the damn thing.
+
+the first half of the *Laid to Rest* riff is friendly. the chugs are on the low D string and the melody is on the A string. my palm sits on one string and the other one rings.
+
+then it gets to the 8-7-5 part and everything is on the same string. the note i'm letting ring and the notes i'm palm muting are right next to each other. my picking hand has to mute, unmute, mute again, every eighth note, without slowing down. it was giving me hell.
+
+so i took my fretting hand out of the equation and practiced the picking pattern on a single note.
+
+and there it was again.
+
+```text
+    >           >
+D |-8--8--8--8--8--8-|
+       PM PM PM    PM
+```
+
+same note six times. no melody at all. it still sounded like the riff. or at least like the riff's rhythm.
+
+so the melody isn't only standing out because it's a different pitch. some of it is just how each note gets hit.
+
+here's the experiment. same two bars, four ways. the first bar is the two-string version, the second is the 8-7-5 part.
+
+```tab
+kind: experiment
+title: one riff, four ways. switch while it plays.
+name: Laid to Rest
+by: Lamb of God, slowed down
+tuning: Drop D
+meter: 12/8
+bpm: 105
+tab: "5:6> 6:5 6:0 6:5 5:6> 6:5 | 5:6> 6:5 6:0 6:5 5:6> 6:5 | 6:8> 6:7 6:5 6:7 6:8> 6:7 | 6:8> 6:7 6:5 6:7 6:8> 6:7"
+one: "6:8"
+caption: this is the sampled guitar for now. i haven't recorded my own takes of this yet, so treat it as an experiment, not proof. bars 119 and 120 of the transcription.
+```
+
+if i'm right, three should still feel like the riff and four shouldn't. four is just eighth notes.
+
+one thing i want to be careful about. three is not the melody. the melody is gone the second every note is the same pitch. what's left is the accent pattern, the one and five from earlier. it's the rhythm the melody was riding on.
+
+as far as i can tell there are four ways to make a note stick out:
+
+- **pitch:** it's higher or lower than the notes around it. that's what the last section was about.
+- **tone:** it sounds different. an open note is bright, a palm-muted one is a dull thud.
+- **length:** it lasts longer. the open notes ring. the muted ones are dead right away.
+- **volume:** it's louder.
+
+the two-string half of the riff uses all of them at once, which is why it's easy to hear and easy to play. the 8-7-5 half loses the second string, so the picking hand has to do more of the separating. one note mode takes pitch away completely. all that's left is tone and length, and that's still enough to hear two parts. mute everything and there's nothing left to tell the notes apart.
+
+the first half of this post was about a melody hiding inside a riff. this is a rhythm that's still there after you take the melody out. the picking hand is basically arranging the riff.
+
 ## what it's called
 
 turns out there are names for all of this.
@@ -131,6 +183,10 @@ turns out there are names for all of this.
 - **compound melody:** one part that sounds like two, because it jumps between registers. the guitar is playing the tune and the backing at the same time.
 - **rhythmic motif:** a rhythm or accent pattern you can still recognize when the notes change.
 - **melodic contour:** the shape of the melody. up, down, or staying put.
+- **articulation:** how a note gets played. picked hard, picked soft, palm muted, left to ring.
+- **timbral contrast:** two sounds with a different tone. the thud of a palm mute against the ring of an open note.
+- **agogic accent:** a note that stands out because it lasts longer, not because it's louder. the open notes in these riffs ring past the chugs around them.
+- **auditory streaming:** your ear sorting one line of notes into separate parts. it'll use pitch, tone, length or volume, whatever it can get.
 
 none of that is new. what was new for me was seeing them all stacked up in two songs i already knew.
 

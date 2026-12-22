@@ -2,12 +2,16 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { getRiffAudio, type RiffAudio } from "~/lib/riffAudio";
 import {
   builderSteps,
+  modeSteps,
+  MODES,
   noteName,
   pitchOf,
   stringName,
   usedStrings,
   type BuilderSpec,
+  type ExperimentSpec,
   type Meter,
+  type ModeId,
   type Riff,
   type TabBlock,
   type TabStep,
@@ -49,6 +53,12 @@ interface Seq {
   meter: Meter;
   bpm: number;
   pm: boolean;
+  /** 0 drops the palm-muted notes without touching the timing */
+  chugLevel?: number;
+  /** a real recording of these steps. played one eighth-note slice at a time. */
+  take?: { url: string; bpm: number; offset: number };
+  /** things to have loaded before the clock starts */
+  preload?: { midis: number[]; takes: string[] };
 }
 
 // only one thing plays at a time on the page
@@ -111,15 +121,23 @@ function useSequencer(mix: Mix) {
       const step = seq.steps[i];
       const bar = seq.meter.per * seq.meter.beats;
       if (m.click && i % seq.meter.per === 0) r.audio.click(at, i % bar === 0);
-      step.notes.forEach((n) => {
-        const midi = pitchOf(seq.tuning, n);
-        const muted = seq.pm && !n.accent;
-        r.audio.note({ midi, string: n.string, accent: n.accent, muted }, at, n.accent || !seq.pm ? m.accents : m.chugs);
-      });
+      const dur = 60 / (seq.bpm * m.tempo) / seq.meter.per;
+      if (seq.take && r.audio.hasTake(seq.take.url)) {
+        // a real take: play this step's slice of it. slower than recorded leaves a gap, faster trims the tail.
+        const recorded = 60 / seq.take.bpm / seq.meter.per;
+        r.audio.slice(seq.take.url, seq.take.offset + i * recorded, Math.min(dur, recorded), at, 1);
+      } else {
+        step.notes.forEach((n) => {
+          const midi = pitchOf(seq.tuning, n);
+          const muted = seq.pm && !n.accent;
+          const level = n.accent || !seq.pm ? m.accents : m.chugs * (seq.chugLevel ?? 1);
+          r.audio.note({ midi, string: n.string, accent: n.accent, muted }, at, level);
+        });
+      }
       const accent = step.notes.find((n) => n.accent);
       if (m.hum && accent) r.audio.humTo(pitchOf(seq.tuning, accent) + 12, at, 1);
       r.queue.push({ time: at, index: i });
-      r.next += 60 / (seq.bpm * m.tempo) / seq.meter.per;
+      r.next += dur;
       r.index += 1;
     }
     if (r.end !== null && ctx.currentTime > r.end + 0.25) stop();
@@ -153,7 +171,8 @@ function useSequencer(mix: Mix) {
       stopOther = stop;
       setPlaying(id);
       // first play fetches the samples. start the clock once they're in.
-      void audio.prepare(s.steps.flatMap((st) => st.notes.map((n) => pitchOf(s.tuning, n)))).then(() => {
+      const midis = [...s.steps.flatMap((st) => st.notes.map((n) => pitchOf(s.tuning, n))), ...(s.preload?.midis ?? [])];
+      void Promise.all([audio.prepare(midis), ...(s.preload?.takes ?? []).map((u) => audio.loadTake(u))]).then(() => {
         if (run.current !== r) return;
         r.next = audio.ctx.currentTime + 0.06;
         schedule();
@@ -171,7 +190,13 @@ function useSequencer(mix: Mix) {
     [schedule, stop]
   );
 
-  return { playing, pos, play, stop };
+  /** let the next step start clean. for flipping what's being played without stopping. */
+  const flush = useCallback(() => {
+    const r = run.current;
+    if (r) r.audio.chokeAll(r.next);
+  }, []);
+
+  return { playing, pos, play, stop, flush };
 }
 
 /* ---------- the tab itself ---------- */
@@ -186,7 +211,8 @@ function countLabel(i: number, meter: Meter) {
 }
 
 /** long riffs wrap onto new lines at bar lines, like a printed tab */
-export function TabGrid(props: { steps: TabStep[]; tuning: number[]; meter: Meter; pm: boolean; pos: number; hideChugs?: boolean }) {
+/** `strings` pins which strings get a row, so the grid doesn't change height when the notes do */
+export function TabGrid(props: { steps: TabStep[]; tuning: number[]; meter: Meter; pm: boolean; pos: number; hideChugs?: boolean; strings?: number[] }) {
   const bar = props.meter.per * props.meter.beats;
   const per = Math.max(bar, Math.floor(12 / bar) * bar);
   const lines: number[] = [];
@@ -207,6 +233,7 @@ function TabLine({
   pm,
   pos: globalPos,
   hideChugs,
+  strings: pinned,
   start,
   count,
 }: {
@@ -216,11 +243,12 @@ function TabLine({
   pm: boolean;
   pos: number;
   hideChugs?: boolean;
+  strings?: number[];
   start: number;
   count: number;
 }) {
   const steps = all.slice(start, start + count);
-  const strings = usedStrings(all);
+  const strings = pinned ?? usedStrings(all);
   const bar = meter.per * meter.beats;
   const n = steps.length;
   const pos = globalPos - start;
@@ -548,6 +576,98 @@ function PlayerBlock({ block }: { block: Extract<TabBlock, { kind: "player" }> }
   );
 }
 
+const MODE_INFO: Record<ModeId, { label: string; note: string }> = {
+  original: { label: "original riff", note: "the riff as written. real pitches, real palm muting." },
+  melody: { label: "melody only", note: "the accents by themselves. the palm-muted notes are gone, the timing isn't." },
+  one: { label: "one note", note: "every note is the same pitch. the palm muting is the only thing left from the riff." },
+  muted: { label: "all muted", note: "same pitch, everything palm muted. straight eighth notes." },
+};
+
+function ExperimentBlock({ spec }: { spec: ExperimentSpec }) {
+  const { riff, one, takes } = spec;
+  const [mix, setMix] = useState<Mix>(defaultMix);
+  const [mode, setMode] = useState<ModeId>("original");
+  const [recorded, setRecorded] = useState<Partial<Record<ModeId, boolean>>>({});
+  const seqer = useSequencer(mix);
+  const id = useId();
+  const on = seqer.playing === id;
+  const steps = useMemo(() => modeSteps(riff.steps, one, mode), [riff.steps, one, mode]);
+  const strings = useMemo(() => usedStrings(riff.steps), [riff.steps]);
+  const oneMidi = pitchOf(riff.tuning, { ...one, accent: false });
+  const live = useRef({ steps, mode });
+  live.current = { steps, mode };
+  const seq = useCallback((): Seq => {
+    const m = live.current.mode;
+    const url = takes?.files[m];
+    return {
+      steps: live.current.steps,
+      tuning: riff.tuning,
+      meter: riff.meter,
+      bpm: riff.bpm,
+      pm: true,
+      chugLevel: m === "melody" ? 0 : 1,
+      take: url && takes ? { url, bpm: takes.bpm, offset: takes.offset } : undefined,
+      preload: { midis: [oneMidi], takes: Object.values(takes?.files ?? {}) },
+    };
+  }, [riff, takes, oneMidi]);
+
+  const play = () => {
+    seqer.play(id, seq);
+    // find out which modes have a real recording behind them, so the card can say so
+    if (takes && !on) {
+      try {
+        const audio = getRiffAudio();
+        MODES.forEach((m) => {
+          const url = takes.files[m];
+          if (url) void audio.loadTake(url).then((ok) => setRecorded((r) => ({ ...r, [m]: ok })));
+        });
+      } catch {
+        /* no web audio */
+      }
+    }
+  };
+  const pick = (m: ModeId) => {
+    if (m === mode) return;
+    seqer.flush();
+    setMode(m);
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Controls mix={mix} setMix={setMix} mixer={false} />
+      <div className="flex min-w-0 flex-col gap-4 rounded-2xl bg-ink p-5 text-cream">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            {riff.by && <p className="kicker text-o">{riff.by}</p>}
+            <p className="mt-1 text-2xl font-extrabold leading-tight tracking-tight">{riff.name}</p>
+            <p className="mt-1 font-mono text-xs text-cream/55">
+              {riff.tuningName} · {riff.meter.label} · {Math.round(riff.bpm * mix.tempo)} bpm · {recorded[mode] ? "real take" : "sampled guitar"}
+            </p>
+          </div>
+          <PlayButton on={on} onClick={play} label={riff.name} />
+        </div>
+        <div role="radiogroup" aria-label="what to listen to" className="grid grid-cols-2 gap-2 font-mono text-xs sm:grid-cols-4">
+          {MODES.map((m, i) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={m === mode}
+              onClick={() => pick(m)}
+              className={`rounded-xl px-3 py-2 text-left font-bold transition ${m === mode ? "bg-o text-ink" : "text-cream ring-1 ring-cream/30 hover:ring-cream"}`}
+            >
+              <span className={`block text-[10px] font-normal ${m === mode ? "text-ink/60" : "text-cream/45"}`}>{i + 1}</span>
+              {MODE_INFO[m].label}
+            </button>
+          ))}
+        </div>
+        <TabGrid steps={steps} tuning={riff.tuning} meter={riff.meter} pm pos={on ? seqer.pos : -1} hideChugs={mode === "melody"} strings={strings} />
+        <p className="font-mono text-xs leading-5 text-cream/55">{MODE_INFO[mode].note}</p>
+      </div>
+    </div>
+  );
+}
+
 // minor scale degrees, so random riffs come out sounding like they belong
 const MINOR = [0, 2, 3, 5, 7, 8, 10];
 
@@ -636,7 +756,13 @@ export function TabBlockView({ block }: { block: TabBlock }) {
   return (
     <figure className="my-12">
       {block.title && <p className="kicker mb-3 text-o-dark">{block.title}</p>}
-      {block.kind === "builder" ? <BuilderBlock spec={block.builder} /> : <PlayerBlock block={block} />}
+      {block.kind === "builder" ? (
+        <BuilderBlock spec={block.builder} />
+      ) : block.kind === "experiment" ? (
+        <ExperimentBlock spec={block.experiment} />
+      ) : (
+        <PlayerBlock block={block} />
+      )}
       {block.caption && <figcaption className="mt-3 font-mono text-xs leading-5 text-ink/60">{block.caption}</figcaption>}
     </figure>
   );
