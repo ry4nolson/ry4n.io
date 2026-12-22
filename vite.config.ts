@@ -11,17 +11,21 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // react-router loads this config several times per build (client, server,
 // netlify). keep one generation per process on globalThis.
 const g = globalThis as { __ogRun?: Promise<number> };
+const deployPreview = process.env.CONTEXT === "deploy-preview";
+
 function ogImages(): Plugin {
+  const includeDrafts = deployPreview || process.env.NODE_ENV === "development";
   return {
     name: "og-images",
     async buildStart() {
-      g.__ogRun ??= generateOgImages(__dirname);
+      g.__ogRun ??= generateOgImages(__dirname, console.log, includeDrafts);
       await g.__ogRun;
     },
   };
 }
 
 export default defineConfig({
+  define: { "import.meta.env.NETLIFY_DEPLOY_PREVIEW": JSON.stringify(deployPreview) },
   plugins: [ogImages(), reactRouter(), netlifyPlugin()],
   resolve: {
     alias: {

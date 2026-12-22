@@ -50,6 +50,7 @@ function clip(s: string, n: number): string {
 }
 
 interface Card {
+  draft?: boolean;
   key: string;
   title: string;
   description?: string;
@@ -227,6 +228,7 @@ function postCards(root: string): Card[] {
       const tag = tags[0] ?? (type === "recipe" ? "kitchen" : undefined);
       return {
         key: `post-${slug}`,
+        draft: data.draft === true,
         title: String(data.title ?? slug),
         description: (data.description as string | undefined) ?? firstParagraph(content),
         tag,
@@ -255,7 +257,7 @@ function allCards(root: string): Card[] {
   return cards;
 }
 
-export async function generateOgImages(root: string, log = console.log): Promise<number> {
+export async function generateOgImages(root: string, log = console.log, includeDrafts = false): Promise<number> {
   const font = (pkg: string, file: string) => fs.readFileSync(path.join(root, "node_modules/@fontsource", pkg, "files", file));
   const fonts = [
     { name: "Bricolage Grotesque", data: font("bricolage-grotesque", "bricolage-grotesque-latin-400-normal.woff"), weight: 400 as const, style: "normal" as const },
@@ -265,7 +267,13 @@ export async function generateOgImages(root: string, log = console.log): Promise
   ];
   const out = path.join(root, "public/og");
   fs.mkdirSync(out, { recursive: true });
-  const cards = allCards(root);
+  const cards = allCards(root).filter((card) => {
+    if (includeDrafts || !card.draft) return true;
+    // A previous dev session may have generated this card in public/og.
+    const file = path.resolve(out, card.key + ".png");
+    if (path.dirname(file) === out) fs.rmSync(file, { force: true });
+    return false;
+  });
   for (const card of cards) {
     const svg = await satori(frame(card) as any, { width: W, height: H, fonts });
     const png = new Resvg(svg, { fitTo: { mode: "width", value: W } }).render().asPng();
