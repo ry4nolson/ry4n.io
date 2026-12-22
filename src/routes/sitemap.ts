@@ -9,6 +9,7 @@ export function loader() {
   const entries: { path: string; lastmod?: string }[] = [
     { path: "/", lastmod: posts[0]?.date },
     ...TAGS.map((t) => ({ path: `/?t=${t.slug}` })),
+    ...(posts.some((post) => post.slug === "my-guitars") ? [{ path: "/guitars" }] : []),
     { path: "/about" },
     { path: "/blog", lastmod: posts[0]?.date },
     ...posts.map((p) => ({ path: `/blog/${p.slug}`, lastmod: p.date })),

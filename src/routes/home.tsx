@@ -116,6 +116,9 @@ export default function Home() {
         <p className="mt-8 font-mono text-xs text-ink/60">
           {tag ? (
             <>
+              {tag === "guitars" && posts.some((post) => post.slug === "my-guitars") && (
+                <Link to="/guitars" className="mr-4 font-bold text-o-dark underline underline-offset-2">browse the guitar rack →</Link>
+              )}
               showing <span className="text-o-dark">{tagInfo(tag).label}</span> ·{" "}
               <Link to="/" preventScrollReset className="underline underline-offset-2 hover:text-o">
                 show everything
