@@ -73,7 +73,7 @@ const allPosts: Post[] = Object.entries(files)
   .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 
 function visible(post: Post): boolean {
-  return !post.draft || import.meta.env.DEV || import.meta.env.NETLIFY_DEPLOY_PREVIEW === true;
+  return !post.draft || import.meta.env.DEV || import.meta.env.VITE_SHOW_DRAFTS === "true";
 }
 
 export function listPosts(tag?: string): PostMeta[] {
