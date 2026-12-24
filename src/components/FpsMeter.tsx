@@ -28,7 +28,7 @@ export function FpsMeter({ wall, onClose }: { wall: React.RefObject<GuitarWall |
           <span className="mt-1 block">worst {Math.round(now.worst)}ms, js {now.js.toFixed(1)}ms</span>
           <span className="block">{now.ratio.toFixed(2)}x{now.mirror ? " mirror" : ""}{now.glow ? " glow" : ""}</span>
           <span className="block">{now.calls} draws, {Math.round(now.triangles / 1000)}k tris</span>
-          <span className="block max-w-[190px] break-words opacity-70">{now.gpu}</span>
+          <span className="block max-w-[170px] truncate opacity-70">{now.gpu}</span>
         </>
       )}
     </button>

@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { ORANGE } from "./room";
+import { weld } from "./weld";
 
 const COLUMNS = 7;
 const JETS = 4;
@@ -14,7 +15,7 @@ class Stacks {
   private parts: THREE.InstancedMesh[] = [];
   private spot = new THREE.Object3D();
 
-  constructor(amp: THREE.Group) {
+  constructor(amp: THREE.Group, small: boolean) {
     const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
     amp.updateMatrixWorld(true);
     const home = amp.matrixWorld.clone().invert();
@@ -26,7 +27,10 @@ class Stacks {
       byMat.set(m.material, [...(byMat.get(m.material) ?? []), geo]);
     });
     for (const [mat, geos] of byMat) {
-      const mesh = new THREE.InstancedMesh(mergeGeometries(geos), mat, COLUMNS * 2);
+      const all = mergeGeometries(geos);
+      // they're way in the back, so a phone can skip the fine print
+      const mesh = new THREE.InstancedMesh(weld(all, small ? 0.3 : 0), mat, COLUMNS * 2);
+      all.dispose();
       geos.forEach((g) => g.dispose());
       mesh.frustumCulled = false;
       this.parts.push(mesh);
@@ -156,7 +160,7 @@ export class Gig {
   private folks = people();
 
   constructor(amp: THREE.Group, small: boolean) {
-    this.stacks = new Stacks(amp);
+    this.stacks = new Stacks(amp, small);
 
     this.lasers = new THREE.Mesh(
       quads(LASERS),
@@ -339,7 +343,7 @@ export class Glow {
 
   private fit(renderer: THREE.WebGLRenderer) {
     const now = renderer.getDrawingBufferSize(new THREE.Vector2());
-    if (this.shot && now.equals(this.size)) return;
+    if (this.shot && now.equals(this.size)) return false;
     this.free();
     this.size.copy(now);
     this.shot = new THREE.FramebufferTexture(now.x, now.y);
@@ -348,6 +352,7 @@ export class Glow {
     // sized off the screen, not the pixels, so it looks the same on every phone
     const d = Math.max(4, Math.round(now.y / 240));
     this.targets = [make(d), make(d), make(d * 3), make(d * 3)];
+    return true;
   }
 
   private pass(renderer: THREE.WebGLRenderer, mat: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {
@@ -366,10 +371,14 @@ export class Glow {
     this.pass(renderer, this.blur, a);
   }
 
-  render(renderer: THREE.WebGLRenderer, power: number) {
-    this.fit(renderer);
-    const shadows = renderer.shadowMap.autoUpdate;
-    renderer.shadowMap.autoUpdate = false;
+  /** fresh is whether to look at the picture again. a blur can be a frame old and nobody knows */
+  render(renderer: THREE.WebGLRenderer, power: number, fresh = true) {
+    if (this.fit(renderer) || fresh) this.look(renderer);
+    this.add.uniforms.uPower.value = power;
+    this.pass(renderer, this.add, null);
+  }
+
+  private look(renderer: THREE.WebGLRenderer) {
     renderer.copyFramebufferToTexture(this.shot!);
     const [a, b, c, d] = this.targets;
     this.keep.uniforms.uMap.value = this.shot;
@@ -380,9 +389,6 @@ export class Glow {
     this.soften(renderer, c, c, d);
     this.add.uniforms.uNear.value = a.texture;
     this.add.uniforms.uFar.value = c.texture;
-    this.add.uniforms.uPower.value = power;
-    this.pass(renderer, this.add, null);
-    renderer.shadowMap.autoUpdate = shadows;
   }
 
   private free() {

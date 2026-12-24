@@ -5,6 +5,7 @@ import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeom
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { grainSheet, neckStrip, seeded, type Finish } from "./finishes";
 import { BODIES, DECO_STICKS, HEADS, type BodyShape, type HeadShape, type Pt } from "./outlines";
+import { weld } from "./weld";
 
 export type Coat = "gloss" | "satin" | "matte";
 
@@ -111,6 +112,8 @@ export interface BuiltGuitar {
   explode: (t: number) => void;
   /** pickups, knobs and strings throw shadows too. only worth it up close */
   detail: (on: boolean) => void;
+  /** the same guitar for when it's an inch tall. cell is how small a detail has to be to not bother */
+  far: (cell: number) => THREE.Group;
   /** repaint at another resolution */
   repaint: (pxPerInch: number) => void;
   dispose: () => void;
@@ -870,6 +873,15 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
     anchors.controls = mid.divideScalar(spec.controls.length);
   }
 
+  model.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const big = mesh.geometry;
+    mesh.geometry = weld(big);
+    big.dispose();
+  });
+  model.updateMatrixWorld(true);
+
   return {
     model, top, bottom, hang: strings.length || neck ? headAt : top, halfWidth, anchors, strings, boardEnd, uAmp, uTime,
     frets: neck?.frets ?? 0,
@@ -882,6 +894,31 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
       if (Object.values(mats).includes(mesh.material as THREE.Material)) mesh.castShadow = mesh.receiveShadow = on;
       else if (mesh.name === "strings") mesh.castShadow = on;
     }),
+    far: (cell) => {
+      const group = new THREE.Group();
+      const small = new Map<THREE.Material, THREE.BufferGeometry[]>();
+      model.updateMatrixWorld(true);
+      const home = model.matrixWorld.clone().invert();
+      model.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const geo = weld(mesh.geometry, mesh.name === "strings" ? 0 : cell).applyMatrix4(home.clone().multiply(mesh.matrixWorld));
+        const mat = mesh.material as THREE.Material;
+        if (Object.values(mats).includes(mat)) {
+          small.set(mat, [...(small.get(mat) ?? []), geo]);
+          return;
+        }
+        const copy = new THREE.Mesh(geo, mesh.material);
+        copy.castShadow = mesh.castShadow && mesh.name !== "strings";
+        copy.receiveShadow = mesh.receiveShadow;
+        group.add(copy);
+      });
+      for (const [mat, list] of small) {
+        if (list.some((g) => g.index!.count)) group.add(new THREE.Mesh(mergeGeometries(list), mat));
+        list.forEach((g) => g.dispose());
+      }
+      return group;
+    },
     repaint: (d) => paints.forEach((p) => p.draw(d)),
     dispose: () => {
       model.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
