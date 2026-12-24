@@ -11,7 +11,7 @@ i wanted one or two more guitars on the wall than the wall wanted to hold.
 
 a guitar hanging flat takes up its full width. turn it 45 degrees and it doesn't. so i made hangers that turn them.
 
-![six guitars on one rail, all turned the same way](/guitars/collection/wall.webp)
+![six guitars on one rail, all turned the same way. four hang from orange plates and the two on the ends are held by silver hands](/guitars/hangers/wall.webp)
 
 ## the math
 
@@ -37,7 +37,7 @@ the design is super basic.
 
 **the plate.** 3d printed, 3 by 4 inches and half an inch thick. four screws hold it to the block and the hook goes in the middle. orange, obviously.
 
-**the hook.** a regular padded guitar hook.
+**the hook.** a regular padded guitar hook. except the two on the ends, those are hands.
 
 ![the plate in Tinkercad, with four countersunk screw holes and one hole in the middle](/guitars/hangers/plate.webp)
 
