@@ -10,4 +10,5 @@ export default [
   route("blog/:postSlug", "routes/post.tsx"),
   route("rss.xml", "routes/rss.ts"),
   route("sitemap.xml", "routes/sitemap.ts"),
+  route("*", "routes/not-found.tsx"),
 ] satisfies RouteConfig;

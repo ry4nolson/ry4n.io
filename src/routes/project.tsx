@@ -2,18 +2,21 @@ import { seo, ogKey } from "~/lib/seo";
 import { data, Link, useLoaderData } from "react-router";
 import type { Route } from "./+types/project";
 import { ScreenshotGallery } from "~/components/Lightbox";
-import { getProject, projects } from "~/lib/projects";
+import { getProject, listActiveProjects } from "~/lib/projects.server";
 import { hasChangelog } from "~/lib/changelogs.server";
 
 export function loader({ params }: Route.LoaderArgs) {
   const project = getProject(params.projectSlug);
   if (!project) throw data("Not found", { status: 404 });
-  return { slug: project.slug, hasChangelog: hasChangelog(project.slug) };
+  const others = listActiveProjects()
+    .filter((p) => p.slug !== project.slug)
+    .map(({ slug, title }) => ({ slug, title }));
+  return { project, others, hasChangelog: hasChangelog(project.slug) };
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  const project = loaderData ? getProject(loaderData.slug) : undefined;
-  if (!project) return [{ title: "Not found · Ryan Olson" }];
+  if (!loaderData) return [{ title: "Not found · Ryan Olson" }];
+  const { project } = loaderData;
   return seo({
     title: `${project.title} · Ryan Olson`,
     cardTitle: project.title,
@@ -23,15 +26,18 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function ProjectPage() {
-  const { slug, hasChangelog } = useLoaderData<typeof loader>();
-  const project = getProject(slug)!;
+  const { project, others, hasChangelog } = useLoaderData<typeof loader>();
   const dead = project.status === "deprecated";
-  const others = projects.filter((p) => p.slug !== slug && p.status === "active");
+  const specs = [project.platforms, project.tags]
+    .filter((list) => list.length > 0)
+    .map((list) => list.join(" · ").toLowerCase())
+    .join(" · ");
 
   return (
     <div className="mx-auto max-w-[1280px] px-5 pt-4 sm:px-10">
       <p className="font-mono text-xs text-ink/60">
         <Link to="/?t=code" className="text-o-dark hover:underline">code</Link> / {project.slug}
+        {project.draft && <span className="text-o-dark"> · draft, only visible in dev</span>}
       </p>
       <h1 className={`wall mt-4 text-7xl sm:text-[120px] ${dead ? "text-ink/40" : ""}`}>
         {project.title}
@@ -62,27 +68,24 @@ export default function ProjectPage() {
       )}
 
       <div className="mt-16 grid md:grid-cols-12">
-        <section className="bg-o p-8 md:col-span-7">
+        <section className={`bg-o p-8 ${project.does ? "md:col-span-7" : "md:col-span-12"}`}>
           <p className="kicker text-ink/70">what it is</p>
-          <p className="mt-4 text-xl leading-relaxed">{project.description}</p>
-          <p className="mt-6 font-mono text-xs">
-            {project.platforms.join(" · ").toLowerCase()} · {project.tags.join(" · ").toLowerCase()}
-          </p>
+          <div className="copy mt-4 space-y-4 text-xl leading-relaxed" dangerouslySetInnerHTML={{ __html: project.introHtml }} />
+          <p className="mt-6 font-mono text-xs">{specs}</p>
         </section>
-        <section className="bg-ink p-8 text-cream md:col-span-5">
-          <p className="kicker text-o">{dead ? "what it did" : "what it does"}</p>
-          <ul className="mt-4 space-y-3">
-            {project.features.map((f) => (
-              <li key={f} className="flex gap-3">
-                <span className="text-o" aria-hidden>+</span>
-                <span className="text-cream/85">{f}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        {project.does && (
+          <section className="bg-ink p-8 text-cream md:col-span-5">
+            <p className="kicker text-o">{project.does.heading}</p>
+            <div className="copy copy-plus mt-4 space-y-3 text-cream/85" dangerouslySetInnerHTML={{ __html: project.does.html }} />
+          </section>
+        )}
       </div>
 
-      {project.screenshots && project.screenshots.length > 0 && (
+      {project.moreHtml && (
+        <div className="prose-site mt-16 max-w-3xl" dangerouslySetInnerHTML={{ __html: project.moreHtml }} />
+      )}
+
+      {project.screenshots.length > 0 && (
         <section className="mt-16">
           <p className="kicker text-o-dark">screenshots</p>
           <div className="mt-4">

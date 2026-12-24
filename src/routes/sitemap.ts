@@ -1,5 +1,5 @@
 import { listPosts } from "~/lib/posts.server";
-import { projects } from "~/lib/projects";
+import { listProjects } from "~/lib/projects.server";
 import { listChangelogSlugs } from "~/lib/changelogs.server";
 import { TAGS } from "~/lib/tags";
 import { absoluteUrl } from "~/lib/site";
@@ -13,7 +13,7 @@ export function loader() {
     { path: "/blog", lastmod: posts[0]?.date },
     ...posts.map((p) => ({ path: `/blog/${p.slug}`, lastmod: p.date })),
     { path: "/projects" },
-    ...projects.map((p) => ({ path: `/projects/${p.slug}` })),
+    ...listProjects().filter((p) => !p.draft).map((p) => ({ path: `/projects/${p.slug}` })),
     ...listChangelogSlugs().map((s) => ({ path: `/projects/${s}/changelog` })),
   ];
 

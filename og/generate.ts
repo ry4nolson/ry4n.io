@@ -6,7 +6,7 @@ import matter from "gray-matter";
 import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
 import { TAGS } from "../src/lib/tags";
-import { projects } from "../src/lib/projects";
+import { parsePage, parseProject, parseSentence, type Page, type SentencePart } from "../src/lib/content.server";
 import { firstParagraph } from "../src/lib/text";
 
 const W = 1200;
@@ -172,14 +172,10 @@ function frame(card: Card): Node {
 }
 
 // the hero sentence, orange words and all
-function homeSentence(active?: string): Node {
-  const parts: [string, string?][] = [
-    ["ryan builds"], ["guitars,", "guitars"], ["cooks stuff,", "kitchen"], ["keeps"], ["goldfish,", "pond"],
-    ["prints things,", "printing"], ["lasers stuff,", "workshop"], ["spins"], ["records", "records"], ["& writes"], ["software.", "code"],
-  ];
+function homeSentence(parts: SentencePart[], active?: string): Node {
   const words: Node[] = [];
-  for (const [text, tag] of parts) {
-    for (const w of text.split(" ")) {
+  for (const { text, tag } of parts) {
+    for (const w of text.split(" ").filter(Boolean)) {
       const on = tag && (!active || active === tag);
       const dim = active && tag && active !== tag;
       words.push(
@@ -212,36 +208,69 @@ function homeSentence(active?: string): Node {
   );
 }
 
-function postCards(root: string): Card[] {
-  const dir = path.join(root, "content/posts");
+/** the .md files in a content folder, minus README and _templates */
+function contentFiles(root: string, folder: string): { slug: string; file: string; raw: string }[] {
+  const dir = path.join(root, "content", folder);
   if (!fs.existsSync(dir)) return [];
   return fs
     .readdirSync(dir)
     .filter((f) => f.endsWith(".md") && f !== "README.md" && !f.startsWith("_"))
-    .map((f) => {
-      const { data, content } = matter(fs.readFileSync(path.join(dir, f), "utf8"));
-      const slug = (data.slug as string | undefined) ?? f.replace(/\.md$/, "");
-      const type = data.type === "recipe" || data.type === "log" ? data.type : "post";
-      const rawTags = data.tags ?? data.tag;
-      const tags: string[] = Array.isArray(rawTags) ? rawTags.map(String) : rawTags ? String(rawTags).split(",").map((s) => s.trim()) : [];
-      const tag = tags[0] ?? (type === "recipe" ? "kitchen" : undefined);
-      return {
-        key: `post-${slug}`,
-        title: String(data.title ?? slug),
-        description: (data.description as string | undefined) ?? firstParagraph(content),
-        tag,
-        kind: type === "post" ? undefined : type === "log" ? "build log" : "recipe",
-      };
-    });
+    .map((f) => ({
+      slug: f.replace(/\.md$/, ""),
+      file: `content/${folder}/${f}`,
+      raw: fs.readFileSync(path.join(dir, f), "utf8"),
+    }));
+}
+
+/** a typo in the frontmatter stops the build here, so say which file it's in */
+function parsing<T>(file: string, fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    throw new Error(`can't read ${file}: ${err instanceof Error ? err.message : err}`);
+  }
+}
+
+function postCards(root: string): Card[] {
+  return contentFiles(root, "posts").map(({ slug: fileSlug, file, raw }) => {
+    const { data, content } = parsing(file, () => matter(raw));
+    const slug = (data.slug as string | undefined) ?? fileSlug;
+    const type = data.type === "recipe" || data.type === "log" ? data.type : "post";
+    const rawTags = data.tags ?? data.tag;
+    const tags: string[] = Array.isArray(rawTags) ? rawTags.map(String) : rawTags ? String(rawTags).split(",").map((s) => s.trim()) : [];
+    const tag = tags[0] ?? (type === "recipe" ? "kitchen" : undefined);
+    return {
+      key: `post-${slug}`,
+      title: String(data.title ?? slug),
+      description: (data.description as string | undefined) ?? firstParagraph(content),
+      tag,
+      kind: type === "post" ? undefined : type === "log" ? "build log" : "recipe",
+    };
+  });
+}
+
+function pageCard(page: Page, key: string, ghostOrTag: Pick<Card, "ghost" | "tag">, title = page.cardTitle): Card {
+  return { key, title: title ?? page.title, description: page.cardDescription ?? page.description, ...ghostOrTag };
 }
 
 function allCards(root: string): Card[] {
+  const pages = new Map(contentFiles(root, "pages").map((f) => [f.slug, parsing(f.file, () => parsePage(f.raw))]));
+  const page = (name: string): Page => {
+    const p = pages.get(name);
+    if (!p) throw new Error(`content/pages/${name}.md is missing`);
+    return p;
+  };
+  const sentence = parseSentence(page("home").body);
+  const about = page("about");
+  const projects = contentFiles(root, "projects").map((f) => parsing(f.file, () => parseProject(f.slug, f.raw)));
+
   const cards: Card[] = [
-    { key: "home", title: "", custom: homeSentence(), ghost: "ryan" },
-    { key: "about", title: "hi, I'm ryan. I have too many hobbies.", description: "Guitars, cooking, goldfish, 3D printing, lasers, records, and software since 2010.", ghost: "hi" },
-    { key: "blog", title: "Writing", description: "Build logs, recipes, pond updates, and notes on software. Newest first.", ghost: "words" },
-    { key: "code", title: "Code", description: "Software I've built: Clumsy, knURLink, Guitloft, The Annex, dutiHEHE, boomont, and one I've retired.", tag: "code" },
-    ...TAGS.map((t) => ({ key: `tag-${t.slug}`, title: "", custom: homeSentence(t.slug), tag: t.slug })),
+    { key: "home", title: "", custom: homeSentence(sentence), ghost: "ryan" },
+    // about's card uses the big heading, without the markdown
+    pageCard(about, "about", { ghost: "hi" }, String(about.data.heading ?? about.title).replace(/\*\*/g, "")),
+    pageCard(page("writing"), "blog", { ghost: "words" }),
+    pageCard(page("code"), "code", { tag: "code" }),
+    ...TAGS.map((t) => ({ key: `tag-${t.slug}`, title: "", custom: homeSentence(sentence, t.slug), tag: t.slug })),
     ...projects.map((p) => ({
       key: `project-${p.slug}`,
       title: p.title,

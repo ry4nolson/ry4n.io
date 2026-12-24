@@ -2,7 +2,7 @@ import { seo, ogKey } from "~/lib/seo";
 import { data, Link, useLoaderData } from "react-router";
 import type { Route } from "./+types/changelog";
 import { loadChangelog } from "~/lib/changelogs.server";
-import { getProject } from "~/lib/projects";
+import { getProject } from "~/lib/projects.server";
 
 export function loader({ params }: Route.LoaderArgs) {
   const changelog = loadChangelog(params.projectSlug);

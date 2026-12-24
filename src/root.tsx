@@ -8,11 +8,26 @@ import {
   ScrollRestoration,
   useLocation,
   useRouteError,
+  useRouteLoaderData,
 } from "react-router";
 import { Header } from "~/components/Header";
 import { Footer } from "~/components/Footer";
+import { getPage } from "~/lib/pages.server";
 import { absoluteUrl } from "~/lib/site";
 import "~/index.css";
+
+// the footer is on every page, and the 404 can come from any route, so both load here
+export function loader() {
+  const footer = getPage("footer");
+  const notFound = getPage("not-found");
+  return {
+    footer: { headingHtml: footer.headingHtml, email: String(footer.data.email ?? ""), html: footer.html },
+    notFound: { headingHtml: notFound.headingHtml, html: notFound.html },
+  };
+}
+
+// none of it changes while you click around
+export const shouldRevalidate = () => false;
 
 export function links() {
   return [
@@ -72,6 +87,8 @@ export default function Root() {
 
 export function ErrorBoundary() {
   const error = useRouteError();
+  // null if the root loader is what failed
+  const notFound = useRouteLoaderData<typeof loader>("root")?.notFound;
   const is404 = isRouteErrorResponse(error) && error.status === 404;
 
   return (
@@ -80,20 +97,20 @@ export function ErrorBoundary() {
       <main className="flex-1">
         <div className="mx-auto max-w-[1280px] px-5 py-20 sm:px-10">
           <p className="kicker text-o-dark">{is404 ? "404" : "error"}</p>
-          <h1 className="wall mt-4 text-7xl sm:text-[120px]">
-            {is404 ? (
-              <>
-                nothing on <span className="text-o">this shelf.</span>
-              </>
-            ) : (
-              <>
+          {is404 && notFound ? (
+            <>
+              <h1 className="wall mt-4 text-7xl sm:text-[120px]" dangerouslySetInnerHTML={{ __html: notFound.headingHtml }} />
+              <div className="copy mt-6 max-w-xl space-y-4 text-lg text-ink/75" dangerouslySetInnerHTML={{ __html: notFound.html }} />
+            </>
+          ) : (
+            // stays in code on purpose: this has to render even when loading content is what broke
+            <>
+              <h1 className="wall mt-4 text-7xl sm:text-[120px]">
                 well, that <span className="text-o">broke.</span>
-              </>
-            )}
-          </h1>
-          <p className="mt-6 max-w-xl text-lg text-ink/75">
-            {is404 ? "Either you typed it wrong or I moved it. Probably me." : "Something went sideways on my end. Try again in a sec."}
-          </p>
+              </h1>
+              <p className="mt-6 max-w-xl text-lg text-ink/75">Something went sideways on my end. Try again in a sec.</p>
+            </>
+          )}
           <Link to="/" className="btn mt-10">
             back to everything
           </Link>
