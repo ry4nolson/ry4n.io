@@ -10,6 +10,8 @@ export interface MosaicItem {
   title: string;
   blurb?: string;
   image?: string;
+  /** a cutout that sits along the bottom in full color, instead of a photo behind the words */
+  art?: string;
   /** a big number or word to show instead of a blurb */
   stat?: string;
   muted?: boolean;
@@ -97,7 +99,8 @@ export function Mosaic({ items, emptyLabel }: { items: MosaicItem[]; emptyLabel?
                 className="absolute inset-0 h-full w-full object-cover opacity-60 grayscale transition duration-300 group-hover:opacity-80 group-hover:grayscale-0"
               />
             )}
-            {!item.image && big && (
+            {item.art && <img src={item.art} alt="" className="absolute inset-x-0 bottom-3 mx-auto w-[94%] max-w-[560px] transition duration-300 group-hover:-translate-y-1" />}
+            {!item.image && !item.art && big && (
               <span
                 className="pointer-events-none absolute -bottom-[0.2em] -right-[0.04em] select-none whitespace-nowrap text-[150px] font-extrabold leading-none tracking-[-0.05em] opacity-[0.12]"
                 aria-hidden
@@ -122,7 +125,7 @@ export function Mosaic({ items, emptyLabel }: { items: MosaicItem[]; emptyLabel?
           </>
         );
 
-        const cls = `group relative min-h-[220px] overflow-hidden p-5 transition duration-200 hover:z-10 hover:scale-[1.015] md:p-6 ${firstRow ? "md:min-h-[320px]" : "md:min-h-[250px]"} ${big ? "col-span-2" : "col-span-1"} ${COL[w]} ${tile} animate-rise-in`;
+        const cls = `group relative ${item.art ? "min-h-[320px]" : "min-h-[220px]"} overflow-hidden p-5 transition duration-200 hover:z-10 hover:scale-[1.015] md:p-6 ${firstRow ? "md:min-h-[320px]" : "md:min-h-[250px]"} ${big ? "col-span-2" : "col-span-1"} ${COL[w]} ${tile} animate-rise-in`;
         const style = { animationDelay: `${Math.min(i, 10) * 40}ms` };
         return item.external ? (
           <a key={item.key} href={item.href} className={cls} style={style} target="_blank" rel="noopener noreferrer">

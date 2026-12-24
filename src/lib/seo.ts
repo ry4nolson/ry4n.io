@@ -16,8 +16,8 @@ export function ogImageUrl(key: string): string {
 }
 
 /** the meta tags for a page in content/pages */
-export function pageSeo(page: { title: string; cardTitle?: string; description: string }, image: string) {
-  return seo({ title: page.title, cardTitle: page.cardTitle, description: page.description, image });
+export function pageSeo(page: { title: string; cardTitle?: string; description: string }, image: string, imageUrl?: string) {
+  return seo({ title: page.title, cardTitle: page.cardTitle, description: page.description, image, imageUrl });
 }
 
 interface SeoInput {

@@ -10,6 +10,15 @@ import { getPage } from "~/lib/pages.server";
 import { listActiveProjects } from "~/lib/projects.server";
 import { isTag, tagInfo } from "~/lib/tags";
 
+/** the 3d wall gets a tile of its own */
+function guitarTile(): MosaicItem {
+  const { cardTitle, title, description, data } = getPage("guitars");
+  return {
+    key: "guitar-wall", href: "/guitars", tag: "guitars", art: "/guitars/row.webp",
+    kicker: String(data.kicker ?? "guitars"), title: cardTitle ?? title, blurb: description,
+  };
+}
+
 export function loader({ request }: Route.LoaderArgs) {
   const t = new URL(request.url).searchParams.get("t");
   const tag = isTag(t) ? t : null;
@@ -21,6 +30,7 @@ export function loader({ request }: Route.LoaderArgs) {
     aside: data.aside ? String(data.aside) : "",
     hint: data.hint ? String(data.hint) : "",
     posts: listPosts(tag ?? undefined),
+    guitars: !tag || tag === "guitars" ? guitarTile() : null,
     projects: !tag || tag === "code" ? listActiveProjects() : [],
   };
 }
@@ -64,7 +74,7 @@ function Word({ text, tag, active }: { text: string; tag: string; active: string
 }
 
 export default function Home() {
-  const { tag, sentence, aside, hint, posts, projects } = useLoaderData<typeof loader>();
+  const { tag, sentence, aside, hint, posts, projects, guitars } = useLoaderData<typeof loader>();
 
   const postItems: MosaicItem[] = posts.map((p) => ({
     key: `post-${p.slug}`,
@@ -86,7 +96,7 @@ export default function Home() {
   }));
 
   // weave projects in between posts so code doesn't hog the top
-  const items: MosaicItem[] = [];
+  const items: MosaicItem[] = guitars ? [guitars] : [];
   const maxLen = Math.max(postItems.length, projectItems.length);
   for (let i = 0; i < maxLen; i++) {
     if (postItems[i]) items.push(postItems[i]);

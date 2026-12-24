@@ -9,7 +9,7 @@ const files = import.meta.glob(["/content/pages/*.md", "!/content/pages/README.m
 
 const pages = new Map(Object.entries(files).map(([filePath, raw]) => [slugFromPath(filePath), parsePage(raw)]));
 
-export type PageName = "home" | "about" | "code" | "writing" | "footer" | "not-found";
+export type PageName = "home" | "about" | "code" | "writing" | "footer" | "guitars" | "not-found";
 
 export function getPage(name: PageName): Page {
   const page = pages.get(name);
