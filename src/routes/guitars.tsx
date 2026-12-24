@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Outlet, useLoaderData, useNavigate, useParams } from "react-router";
+import { Link, Outlet, PrefetchPageLinks, useLoaderData, useNavigate, useParams } from "react-router";
+import { FpsMeter } from "~/components/FpsMeter";
 import type { Route } from "./+types/guitars";
 import type { GuitarSpec } from "~/guitars/build";
 import type { GuitarWall } from "~/guitars/scene";
 import type { SONGS } from "~/guitars/song";
 import type { GuitarSound } from "~/guitars/sound";
-import { listGuitars, type Backdrop } from "~/lib/guitars.server";
+import { guitarPages } from "~/lib/guitarPages";
+import { getGuitar, listGuitars, type Backdrop } from "~/lib/guitars.server";
 import { getPage } from "~/lib/pages.server";
 import { pageSeo } from "~/lib/seo";
 
@@ -22,6 +24,7 @@ export function loader() {
   return {
     page: { title, cardTitle, description },
     headingHtml, html, guitars, shelves,
+    pages: guitars.map((g) => getGuitar(g.slug)!),
     all: word("all"), hint: word("hint"), listHeading: word("listHeading"),
   };
 }
@@ -58,7 +61,7 @@ export interface StageContext {
 type Status = "loading" | "live" | "flat";
 
 export default function Guitars() {
-  const { headingHtml, html, guitars, shelves, all, hint, listHeading } = useLoaderData<typeof loader>();
+  const { headingHtml, html, guitars, pages, shelves, all, hint, listHeading } = useLoaderData<typeof loader>();
   const { guitarSlug } = useParams();
   const navigate = useNavigate();
   const index = guitars.findIndex((g) => g.slug === guitarSlug);
@@ -71,7 +74,13 @@ export default function Guitars() {
   const [apart, setApart] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [hurt, setHurt] = useState<string[]>([]);
   const [spec, setSpec] = useState<GuitarSpec | null>(null);
+
+  const [fps, setFps] = useState(false);
+  useEffect(() => setFps(new URLSearchParams(window.location.search).has("fps")), []);
+
+  useEffect(() => pages.forEach((g) => guitarPages.set(g.slug, g)), [pages]);
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const intro = useRef<HTMLDivElement>(null);
@@ -91,6 +100,18 @@ export default function Guitars() {
     window.setTimeout(() => wall.current?.ring(string, velocity), delay * 1000);
   }, []);
 
+  /** two of them knocked together, or one hit the floor */
+  const clash = useCallback((slugs: string[], power: number, crash = false) => {
+    if (!kit.current) return;
+    const { specs, Sound } = kit.current;
+    sound.current ??= new Sound();
+    const notes = slugs.flatMap((s) => {
+      const open = specs[s]?.tuning ?? [];
+      return crash ? open : open.length ? [open[Math.floor(Math.random() * open.length)]] : [];
+    });
+    sound.current.clash(power, notes, crash);
+  }, []);
+
   /* three.js only loads here, and only in the browser */
   useEffect(() => {
     let gone = false;
@@ -102,7 +123,11 @@ export default function Guitars() {
         wall.current = new GuitarWall(
           canvas.current,
           guitars.map((g) => g.slug),
-          { onHover: setHovered, onPick: (slug) => go.current(`/guitars/${slug}`), onPluck: pluck },
+          { onHover: setHovered, onPick: (slug) => go.current(`/guitars/${slug}`), onPluck: pluck,
+            onClash: (a, b, power) => clash([a, b], power),
+            onCrash: (slug) => window.setTimeout(() => clash([slug], 0.8, true), 550),
+            onHurt: (slug, bad) => setHurt((h) => (bad ? [...h, slug] : h.filter((s) => s !== slug))),
+          },
           still
         );
         setStatus("live");
@@ -115,7 +140,7 @@ export default function Guitars() {
       sound.current?.close();
       sound.current = null;
     };
-  }, [guitars, pluck]);
+  }, [guitars, pluck, clash]);
 
   const slug = picked?.slug ?? null;
 
@@ -248,6 +273,8 @@ export default function Guitars() {
 
   return (
     <>
+      {!picked && <PrefetchPageLinks page={`/guitars/${guitars[0].slug}`} />}
+      {fps && look3d && <FpsMeter wall={wall} onClose={() => setFps(false)} />}
       {/* the color goes on the outside too, so it still fills the column once the header scrolls away */}
       <div className={`relative transition-colors duration-500 ${picked && status !== "flat" ? `lg:grid lg:grid-cols-[58%_42%] ${backdrop.bg}` : ""}`}>
         <div
@@ -317,6 +344,7 @@ export default function Guitars() {
                   </button>
                 )}
                 {spec?.tuning && <button type="button" className={tool} onClick={strum}>strum it</button>}
+                {slug && hurt.includes(slug) && <button type="button" className={tool} onClick={() => wall.current?.mend(slug)}>fix it</button>}
                 {spec?.tuning && slug && kit.current?.songs[slug] && (
                   <button type="button" className={`${tool} !bg-o !text-ink ring-1 ring-ink/25 hover:!bg-o-light`} aria-pressed={playing} onClick={play}>
                     {playing ? "stop the show" : "play a show"}
