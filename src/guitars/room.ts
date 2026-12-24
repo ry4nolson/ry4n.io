@@ -181,7 +181,7 @@ export class Room {
     this.uniforms.uRings.value[this.ring++ % RINGS].set(x, y, this.uniforms.uTime.value, power);
   }
 
-  update(o: { dt: number; time: number; radius: number; wallZ: number; floor: number; house: number; dark: number; energy: number; tint: THREE.Color; pixel: number; middle: number }) {
+  update(o: { dt: number; time: number; radius: number; wallZ: number; floor: number; house: number; dark: number; energy: number; show: number; tint: THREE.Color; pixel: number; middle: number }) {
     const u = this.uniforms;
     u.uTime.value = o.time;
     u.uFloor.value = o.floor;
@@ -194,7 +194,7 @@ export class Room {
     this.floor.visible = o.floor > -45;
     for (const b of this.beams) {
       const side = b.userData.side as number;
-      const power = o.dark * (0.3 + o.energy * 0.45) * (side ? 0.8 : 1);
+      const power = o.dark * (0.3 + o.energy * 0.45) * (side ? 0.8 : 1 - o.show * 0.62);
       b.visible = power > 0.01;
       b.material.uniforms.uPower.value = power;
       b.position.set(o.middle + side * 15, 32, -8);

@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { buildGuitar, left, lightMetal, type BuiltGuitar } from "./build";
+import { Gig, Glow } from "./gig";
 import { makeHook, ORANGE, Room } from "./room";
 import { SPECS } from "./specs";
 
@@ -16,6 +17,17 @@ const CHARCOAL = "#4b423b";
 const NIGHT = new THREE.Color("#3a322c");
 /** how long it keeps swaying after you leave it alone, in seconds */
 const BORED = 14;
+
+/** where the camera goes during a show. a new one every couple of bars. turn is radians, near is inches, low is how far it drops */
+const SHOTS = [
+  { turn: 0, near: 0, low: 0 },
+  { turn: -0.55, near: 5, low: 7 },
+  { turn: 0.5, near: 9, low: 3 },
+  { turn: -0.2, near: -9, low: -5 },
+  { turn: 0.62, near: 3, low: 8 },
+  { turn: -0.45, near: 12, low: 0 },
+  { turn: 0.15, near: -6, low: 6 },
+];
 
 class Spring {
   v = 0;
@@ -54,6 +66,9 @@ interface Hung {
   /** 1 is following the curve of the wall, 0 is out in front of you */
   bend: Spring;
   hook: THREE.Mesh | null;
+  /** hanging off its hook, like a pendulum */
+  swing: Spring;
+  landed: boolean;
   /** which way it tumbles when it leaves the wall */
   tumble: number;
   slot: { x: number; y: number; w: number; h: number } | null;
@@ -100,11 +115,21 @@ export class GuitarWall {
   private tint = new THREE.Color(CHARCOAL);
   private paint = new THREE.Color();
   private tintTo = new THREE.Color(CHARCOAL);
+  private gig: Gig;
+  private glow = new Glow();
+  private playing = false;
+  /** 0 is a normal night, 1 is a show */
+  private stage = new Spring(0, 14, 6.5);
+  private shot = { turn: new Spring(0, 5, 3.6), near: new Spring(0, 5, 3.6), low: new Spring(0, 5, 3.6) };
+  private beat = 0;
+  private bpm = 120;
+  private thump = 0;
+  private fire = 0;
   private energy = 0;
   private dirty = false;
   private touched = 0;
   private onScreen = true;
-  private pace = { frames: 0, sum: 0, before: 0, ratio: 2, mirror: true, done: false };
+  private pace = { frames: 0, sum: 0, before: 0, ratio: 2, mirror: true, glow: true, done: false };
   private hovered: string | null = null;
   private selected: string | null = null;
   private visible: string[];
@@ -159,7 +184,9 @@ export class GuitarWall {
 
     const small = Math.min(window.innerWidth, window.innerHeight) < 700;
     this.room = new Room(small);
-    this.world.add(this.room.group);
+    this.gig = new Gig(this.room.amp.group, small);
+    this.world.add(this.room.group, this.gig.group);
+    this.scene.add(this.gig.crowd);
     this.renderer.autoClear = false;
     this.ppi = small ? 24 : 34;
     this.visible = slugs.filter((s) => SPECS[s]);
@@ -265,6 +292,62 @@ export class GuitarWall {
     this.poke();
   }
 
+  /** lights out, everything comes down from the ceiling */
+  setShow(on: boolean, bpm = 120) {
+    if (on === this.playing) return;
+    this.playing = on;
+    this.bpm = bpm;
+    this.beat = 0;
+    this.stage.target = on ? 1 : 0;
+    this.look(on && !this.still ? 1 : 0);
+    if (on) {
+      // more to draw now, so check again
+      Object.assign(this.pace, { done: false, before: 0, frames: 0, sum: 0 });
+      const g = this.current();
+      this.focusPart = null;
+      this.unzoom();
+      if (g) {
+        g.apart.target = 0;
+        g.yaw.target = Math.round(g.yaw.target / (Math.PI * 2)) * Math.PI * 2 - 0.2;
+        g.pitch.target = 0;
+      }
+    }
+    this.arrange();
+    this.poke();
+  }
+
+  private look(i: number) {
+    const s = SHOTS[i % SHOTS.length];
+    // there's less room to swing around on a phone
+    const tight = Math.min(1, this.w / this.h);
+    this.shot.turn.target = s.turn * (0.7 + 0.3 * tight);
+    this.shot.near.target = s.near * tight;
+    this.shot.low.target = s.low;
+  }
+
+  /** the drummer. n counts sixteenths */
+  hit(kind: "kick" | "snare" | "crash", n: number) {
+    if (this.still || !this.playing) return;
+    this.beat = n / 4;
+    this.thump = Math.max(this.thump, kind === "kick" ? 0.6 : kind === "snare" ? 0.8 : 1);
+    const g = this.current();
+    if (g) g.swing.v += kind === "snare" ? 0.5 : kind === "kick" ? -0.22 : 0;
+    if (kind === "crash") {
+      this.fire = 1;
+      const spot = this.gigSize();
+      for (const s of [-1.5, -0.5, 0.5, 1.5]) this.room.sparks.burst(new THREE.Vector3(spot.middle + s * spot.wide * 0.29, this.floor.x + 3, -5), 22, 1.9);
+      this.room.ripple(spot.middle, 0, 1);
+    }
+    if (n % 32 === 0 && n) this.look(Math.floor(n / 32) + 1);
+    this.poke();
+  }
+
+  private gigSize() {
+    const viewW = (VIEW_H * this.w) / this.h;
+    const { left: l, right: r } = this.insets;
+    return { middle: (((l - r) / 2) * VIEW_H) / this.h, wide: viewW * (1 - (l + r) / this.w) };
+  }
+
   /** for the + and - buttons */
   zoomBy(factor: number) {
     const { insets } = this;
@@ -274,13 +357,14 @@ export class GuitarWall {
   /** shake a string. the sound happens somewhere else. */
   ring(string: number, velocity = 1) {
     this.amps[string] = 0.09 * velocity;
-    this.energy = Math.min(1, this.energy + (this.dirty ? 0.55 : 0.3) * velocity);
+    const loud = this.dirty || this.playing;
+    this.energy = Math.min(1, this.energy + (this.playing ? 0.12 : loud ? 0.55 : 0.3) * velocity);
     const g = this.current();
     const line = g?.built.strings[string];
     if (g && line && !this.still) {
       const p = line.saddle.clone().lerp(line.nut, this.touching ?? 0.08 + Math.random() * 0.12).applyMatrix4(g.built.model.matrixWorld);
-      this.room.sparks.burst(p, Math.round((this.dirty ? 26 : 9) * velocity), this.dirty ? 1.15 : 0.7);
-      this.room.ripple(p.x, p.y, (this.dirty ? 0.9 : 0.4) * velocity);
+      if (!this.playing) this.room.ripple(p.x, p.y, (loud ? 0.9 : 0.4) * velocity);
+      this.room.sparks.burst(this.world.worldToLocal(p), Math.round((this.playing ? 5 : loud ? 26 : 9) * velocity), loud ? 1.15 : 0.7);
     }
     this.poke();
   }
@@ -292,6 +376,8 @@ export class GuitarWall {
     this.off.abort();
     this.watcher.disconnect();
     this.seen.disconnect();
+    this.gig.dispose();
+    this.glow.dispose();
     this.room.dispose();
     this.hung.forEach((g) => g.built.dispose());
     this.scene.environment?.dispose();
@@ -324,6 +410,8 @@ export class GuitarWall {
     s.far = 160;
     s.updateProjectionMatrix();
     this.arrange();
+    // changing the size wipes the picture, so don't wait for the next frame
+    if (this.hung.size) this.draw(0);
   }
 
   private arrange() {
@@ -341,7 +429,7 @@ export class GuitarWall {
     const total = pitch * cols;
     this.panMax = this.selected ? this.panMax : Math.max(0, (total - viewW * 0.88) / 2 + 1);
     this.pan.target = THREE.MathUtils.clamp(this.pan.target, -this.panMax, this.panMax);
-    this.wallZ.target = this.selected ? -20 : -1.3;
+    this.wallZ.target = this.playing ? -28 : this.selected ? -20 : -1.3;
     this.floor.target = -60;
     this.ampIn.target = 0;
     this.house.target = 1;
@@ -374,6 +462,7 @@ export class GuitarWall {
         const spec = SPECS[g.slug];
         const plugged = !!spec.tuning && (!spec.voice || spec.voice === "electric" || spec.voice === "bass");
         if (this.dirty && plugged && spec.voice !== "bass") this.house.target = 0.2;
+        if (this.playing) this.house.target = 0.12;
         if (!a) {
           this.floor.target = midY - ((built.top - built.bottom) / 2) * fit - 1.1;
           this.ampIn.target = plugged && !g.apart.target ? 1 : 0;
@@ -432,13 +521,13 @@ export class GuitarWall {
   }
 
   private springs(g: Hung) {
-    return [g.x, g.y, g.z, g.scale, g.yaw, g.pitch, g.fx, g.fy, g.fz, g.apart, g.bend];
+    return [g.x, g.y, g.z, g.scale, g.yaw, g.pitch, g.fx, g.fy, g.fz, g.apart, g.bend, g.swing];
   }
 
   private settle() {
     for (const g of this.hung.values()) this.springs(g).forEach((s) => s.jump());
     this.pan.jump();
-    [this.wallZ, this.floor, this.house, this.ampIn].forEach((s) => s.jump());
+    [this.wallZ, this.floor, this.house, this.ampIn, this.stage].forEach((s) => s.jump());
     this.tint.copy(this.tintTo);
     Object.values(this.zoom).forEach((s) => s.jump());
   }
@@ -461,7 +550,7 @@ export class GuitarWall {
       yaw: new Spring(0, 70, 13), pitch: new Spring(0, 70, 13),
       fx: new Spring(0), fy: new Spring(mid), fz: new Spring(0),
       apart: new Spring(0, 60, 13), bend: new Spring(1, 60, 14),
-      hook, tumble: (this.hung.size % 2 ? 1 : -1) * (0.7 + ((this.hung.size * 7) % 5) / 8), slot: null,
+      hook, swing: new Spring(0, 46, 2.6), landed: false, tumble: (this.hung.size % 2 ? 1 : -1) * (0.7 + ((this.hung.size * 7) % 5) / 8), slot: null,
     };
     this.hung.set(slug, g);
     this.arrange();
@@ -527,12 +616,13 @@ export class GuitarWall {
     // dropping didn't buy anything, so the phone is capping frames (low power mode). put it back.
     if (p.before && avg < 36 && avg > p.before * 0.92) {
       p.ratio = 2;
-      p.mirror = true;
+      p.mirror = p.glow = true;
       p.done = true;
     } else {
       p.before = avg;
       if (p.ratio > 1) p.ratio = avg > 45 ? 1 : p.ratio - 0.5;
       else if (p.mirror) p.mirror = false;
+      else if (p.glow) p.glow = false;
       else p.done = true;
     }
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, p.ratio));
@@ -544,7 +634,11 @@ export class GuitarWall {
     // build one per frame so the page never locks up
     if (this.queue.length) {
       this.hang(this.queue.shift()!);
-      if (!this.queue.length) this.events.onReady?.();
+      if (!this.queue.length) {
+        this.events.onReady?.();
+        // get the show's effects ready now, so the first one doesn't hitch
+        void this.renderer.compileAsync(this.scene, this.camera);
+      }
     }
     else this.keepUp(now - this.last);
     const dt = Math.min(Math.max(0, now - this.last) / 1000, 0.05);
@@ -553,7 +647,18 @@ export class GuitarWall {
     let busy = this.queue.length > 0 || this.room.sparks.alive;
     if (!this.still && this.selected && now - this.touched < BORED * 1000) busy = true;
     this.energy = this.energy < 0.004 ? 0 : this.energy * Math.exp(-dt * 2);
-    if (this.energy) busy = true;
+    if (this.energy || this.playing) busy = true;
+    this.beat += (dt * this.bpm) / 60;
+    this.thump *= Math.exp(-dt * 7);
+    this.fire = this.fire < 0.01 ? 0 : this.fire * Math.exp(-dt * 1.9);
+    if (this.fire) busy = true;
+    if (!this.still) for (const g of this.hung.values()) {
+      if (g.landed || this.selected || g.z.x > 1.5 || !g.slot) continue;
+      g.landed = true;
+      g.swing.v += g.tumble * 2.4;
+      this.room.ripple(g.x.x, g.y.x, 0.5);
+      this.room.sparks.burst(new THREE.Vector3(g.x.x, g.y.x + (g.built.hang - (g.built.top + g.built.bottom) / 2) * g.scale.x, 1), 5, 0.7);
+    }
     if (Math.abs(this.tint.r - this.tintTo.r) + Math.abs(this.tint.g - this.tintTo.g) + Math.abs(this.tint.b - this.tintTo.b) > 0.004) {
       this.tint.lerp(this.tintTo, 1 - Math.exp(-dt * 6));
       busy = true;
@@ -563,6 +668,9 @@ export class GuitarWall {
       const d = dt / steps;
       for (const g of this.hung.values()) for (const s of this.springs(g)) if (s.step(d)) busy = true;
       if (this.pan.step(d)) busy = true;
+      // drag the wall and they all swing
+      if (!this.selected && !this.still) for (const g of this.hung.values()) g.swing.v -= this.pan.v * g.bend.x * d * 0.9;
+      for (const s of [this.stage, this.shot.turn, this.shot.near, this.shot.low]) if (s.step(d)) busy = true;
       for (const s of [this.wallZ, this.floor, this.house, this.ampIn, this.lean.x, this.lean.y]) if (s.step(d)) busy = true;
       for (const s of Object.values(this.zoom)) if (s.step(d)) busy = true;
     }
@@ -607,7 +715,10 @@ export class GuitarWall {
     }
     if (!g.root.visible) return;
     g.root.scale.setScalar(g.scale.x);
-    g.pivot.rotation.set(g.pitch.x, g.yaw.x + Math.sin(this.clock * 0.8) * 0.07 * sway, 0);
+    const roll = THREE.MathUtils.clamp(g.swing.x, -0.5, 0.5);
+    const drop = g.built.hang - g.fy.x;
+    g.pivot.position.set(Math.sin(roll) * drop, (1 - Math.cos(roll)) * drop, 0);
+    g.pivot.rotation.set(g.pitch.x, g.yaw.x + Math.sin(this.clock * 0.8) * 0.07 * sway, roll, "ZXY");
     g.slide.position.set(-g.fx.x, -g.fy.x, -g.fz.x);
     g.built.explode(Math.max(0, g.apart.x));
     g.root.updateMatrixWorld();
@@ -622,14 +733,21 @@ export class GuitarWall {
     const lamp = 0.75 + energy * 0.5;
 
     // you, moving your head
-    const shake = this.dirty && !this.still ? energy * energy * 0.45 : 0;
+    const on = THREE.MathUtils.clamp(this.stage.x, 0, 1);
+    const shake = this.still ? 0 : this.playing ? this.thump * this.thump * 0.3 : this.dirty ? energy * energy * 0.45 : 0;
     const close = 1 / Math.max(1, this.zoom.by.x);
     this.camera.position.set(
       (this.lean.x.x * (selected ? 7 : 9) + Math.sin(this.clock * 91) * shake) * close,
       (-this.lean.y.x * 4 + Math.cos(this.clock * 77) * shake) * close,
       DIST
     );
+    // the show turns the whole stage instead of moving you, so the guitar stays out from behind the words
+    const calm = on * close;
+    const spin = this.shot.turn.x * calm;
+    this.camera.position.y = Math.max(this.camera.position.y - this.shot.low.x * calm, selected ? this.floor.x + 3 : -99);
     this.camera.lookAt(0, 0, 0);
+    this.world.rotation.y = spin;
+    this.world.position.set(middle * (1 - Math.cos(spin)), 0, middle * Math.sin(spin) + (this.shot.near.x + this.thump * 1.6) * calm);
 
     const { room } = this;
     if (selected) {
@@ -647,23 +765,39 @@ export class GuitarWall {
     }
     const house = this.house.x * (selected ? 0.62 : 0.34);
     room.update({
-      dt, time: this.clock, radius: this.radius + 1.3, wallZ: this.wallZ.x, floor: this.floor.x, house, dark, energy,
+      dt, time: this.clock, radius: this.radius + 1.3, wallZ: this.wallZ.x, floor: this.floor.x, house, dark, energy, show: on,
       tint: this.paint.copy(this.tint).lerp(NIGHT, dark * 0.6), pixel: this.renderer.getPixelRatio() * (this.h / 800), middle,
     });
     const amp = room.amp;
     amp.group.visible = this.ampIn.x > 0.02 && this.floor.x > -45;
+    const size = Math.min(0.56, viewW / 90 + 0.16);
     if (amp.group.visible) {
-      const size = Math.min(0.56, viewW / 90 + 0.16);
       amp.group.scale.setScalar(size);
       const free = viewW * (1 - (insets.left + insets.right) / this.w);
       amp.group.position.set(middle - free * 0.31 - (1 - this.ampIn.x) * 60, this.floor.x, -11);
       amp.group.rotation.y = 0.32;
-      amp.pump(this.clock, energy * (this.dirty ? 1 : 0.5), dark);
     }
+    if (amp.group.visible || on > 0) {
+      amp.pump(this.clock, energy * (this.dirty || this.playing ? 1 : 0.5), dark);
+    }
+    const { wide } = this.gigSize();
+    const lift = this.radius + 1.3;
+    this.gig.air(true);
+    this.gig.update({
+      on, time: this.clock, beat: this.beat, thump: this.thump, fire: this.fire, lights: !this.still, energy, floor: this.floor.x, middle, wide,
+      size,
+      place: (s, y, to) => {
+        // same curve as the wall, a few inches in front of it
+        const turn = s / lift;
+        to.position.set(Math.sin(turn) * (lift - 5), y, this.wallZ.x + lift - Math.cos(turn) * (lift - 5));
+        to.rotation.set(0, -turn, 0);
+      },
+    });
+    this.gig.seat(this.camera, this.zoom.by.x > 1.15 ? 0 : on);
     this.light.intensity = 2.5 * (0.45 + 0.55 * this.house.x);
     this.scene.environmentIntensity = 0.3 * (0.4 + 0.6 * this.house.x);
-    this.rim.intensity = 1.6 + dark * 3 + energy * 2;
-    this.flash.intensity = selected ? energy * (this.dirty ? 420 : 130) : 0;
+    this.rim.intensity = 1.6 + (dark * 3 + energy * 2) * (1 - on * 0.75);
+    this.flash.intensity = selected ? energy * (this.playing ? 90 : this.dirty ? 420 : 130) + this.fire * 260 : 0;
     this.flash.position.set(middle, this.floor.x + 12, 22);
 
     this.lens();
@@ -673,7 +807,8 @@ export class GuitarWall {
       // the reflection. everything drawn again upside down, and then the floor goes over it.
       this.world.scale.y = -1;
       this.world.position.y = this.floor.x * 2;
-      room.floor.visible = false;
+      room.floor.visible = this.gig.crowd.visible = false;
+      this.gig.air(false);
       room.flip(true);
       renderer.shadowMap.autoUpdate = false;
       this.light.shadow.intensity = 0;
@@ -682,11 +817,15 @@ export class GuitarWall {
       renderer.shadowMap.autoUpdate = true;
       room.flip(false);
       room.floor.visible = true;
+      this.gig.air(true);
+      this.gig.crowd.visible = on > 0.01;
       this.world.scale.y = 1;
       this.world.position.y = 0;
       renderer.clearDepth();
     }
     renderer.render(this.scene, this.camera);
+    const glow = selected ? Math.max(0, dark) * (0.3 + this.thump * 0.2 + this.fire * 0.12) : 0;
+    if (this.pace.glow && glow > 0.03) this.glow.render(renderer, glow);
   }
 
   /** one finished frame, right now. this is how wall.jpg and row.webp got made. */
@@ -762,6 +901,7 @@ export class GuitarWall {
     const on = at.clone().applyMatrix4(m.clone().invert());
     // looking at it edge on can land way out in space
     if (Math.abs(on.x) > g.built.halfWidth || on.y > g.built.top || on.y < g.built.bottom) return;
+    this.world.worldToLocal(at);
     this.hinge = { at, on };
     [g.x, g.y, g.z].forEach((s, k) => s.jump(at.getComponent(k)));
     [g.fx, g.fy, g.fz].forEach((s, k) => s.jump(on.getComponent(k)));

@@ -69,13 +69,14 @@ export default function Guitars() {
   const [part, setPart] = useState<string | null>(null);
   const [apart, setApart] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [spec, setSpec] = useState<GuitarSpec | null>(null);
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const intro = useRef<HTMLDivElement>(null);
   const wall = useRef<GuitarWall | null>(null);
   const sound = useRef<GuitarSound | null>(null);
-  const kit = useRef<{ specs: Record<string, GuitarSpec>; Sound: typeof GuitarSound } | null>(null);
+  const kit = useRef<{ specs: Record<string, GuitarSpec>; Sound: typeof GuitarSound; bpm: number } | null>(null);
   const go = useRef(navigate);
   go.current = navigate;
 
@@ -92,10 +93,10 @@ export default function Guitars() {
   /* three.js only loads here, and only in the browser */
   useEffect(() => {
     let gone = false;
-    Promise.all([import("~/guitars/scene"), import("~/guitars/specs"), import("~/guitars/sound")])
-      .then(([{ GuitarWall }, { SPECS }, { GuitarSound }]) => {
+    Promise.all([import("~/guitars/scene"), import("~/guitars/specs"), import("~/guitars/sound"), import("~/guitars/song")])
+      .then(([{ GuitarWall }, { SPECS }, { GuitarSound }, { BPM }]) => {
         if (gone || !canvas.current) return;
-        kit.current = { specs: SPECS, Sound: GuitarSound };
+        kit.current = { specs: SPECS, Sound: GuitarSound, bpm: BPM };
         const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         wall.current = new GuitarWall(
           canvas.current,
@@ -141,6 +142,9 @@ export default function Guitars() {
     setPart(null);
     setApart(false);
     setHovered(null);
+    setPlaying(false);
+    sound.current?.stop();
+    wall.current?.setShow(false);
     sound.current?.hush();
     const s = (slug && kit.current?.specs[slug]) || null;
     setSpec(s);
@@ -184,6 +188,50 @@ export default function Guitars() {
     setDirty(!dirty);
     wall.current?.setDirty(!dirty);
   };
+
+  const play = () => {
+    if (!kit.current || !slug || !spec?.tuning) return;
+    if (playing) {
+      sound.current?.stop();
+      wall.current?.setShow(false);
+      setPlaying(false);
+      return;
+    }
+    sound.current ??= new kit.current.Sound();
+    const high = spec.tuning.length;
+    setPart(null);
+    setApart(false);
+    setPlaying(true);
+    wall.current?.setShow(true, kit.current.bpm);
+    void sound.current.play(
+      spec.voice ?? "electric",
+      spec.tuning,
+      (step, n) => {
+        const w = wall.current;
+        if (step.crash) w?.hit("crash", n);
+        if (step.snare) w?.hit("snare", n);
+        else if (step.kick) w?.hit("kick", n);
+        step.hits.forEach((h) => w?.ring(h.string < 0 ? high + h.string : h.string, h.muted ? 0.4 : 0.9));
+      },
+      () => {
+        setPlaying(false);
+        wall.current?.setShow(false);
+      }
+    );
+  };
+
+  /* browsers slow the clock way down on hidden tabs, and the band falls apart */
+  useEffect(() => {
+    if (!playing) return;
+    const leave = () => {
+      if (!document.hidden) return;
+      sound.current?.stop();
+      wall.current?.setShow(false);
+      setPlaying(false);
+    };
+    document.addEventListener("visibilitychange", leave);
+    return () => document.removeEventListener("visibilitychange", leave);
+  }, [playing]);
 
   const look3d = status === "live";
   const backdrop = BACKDROP[picked?.backdrop ?? "black"];
@@ -264,10 +312,15 @@ export default function Guitars() {
                   </button>
                 )}
                 {spec?.tuning && <button type="button" className={tool} onClick={strum}>strum it</button>}
+                {spec?.tuning && (
+                  <button type="button" className={`${tool} !bg-o !text-ink ring-1 ring-ink/25 hover:!bg-o-light`} aria-pressed={playing} onClick={play}>
+                    {playing ? "stop the show" : "play a show"}
+                  </button>
+                )}
                 {spec?.tuning && !spec.voice && (
                   <button type="button" className={tool} aria-pressed={dirty} onClick={toggleDirt}>{dirty ? "dirty" : "clean"}</button>
                 )}
-                <span className={`hidden font-mono text-xs xl:inline ${backdrop.dark || (dirty && spec?.tuning) ? "text-cream/80" : "text-ink/70"}`}>
+                <span className={`hidden font-mono text-xs xl:inline ${backdrop.dark || playing || (dirty && spec?.tuning) ? "text-cream/80" : "text-ink/70"}`}>
                   {spec?.tuning ? "drag to spin. drag the strings to play. double click to zoom." : "drag to spin. double click to zoom."}
                 </span>
               </div>

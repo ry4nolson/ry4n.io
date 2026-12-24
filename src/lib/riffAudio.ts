@@ -89,7 +89,7 @@ export class RiffAudio {
   private takeLoading = new Map<string, Promise<boolean>>();
   private slices = new Set<{ gain: GainNode; src: AudioBufferSourceNode }>();
 
-  constructor(ctx: BaseAudioContext = new AudioContext()) {
+  constructor(ctx: BaseAudioContext = new AudioContext(), out: AudioNode = ctx.destination) {
     this.ctx = ctx;
 
     const master = ctx.createGain();
@@ -100,7 +100,7 @@ export class RiffAudio {
     comp.ratio.value = 3;
     comp.attack.value = 0.005;
     comp.release.value = 0.12;
-    comp.connect(master).connect(ctx.destination);
+    comp.connect(master).connect(out);
 
     const ir = cabImpulse(ctx);
     const rig = (pan: number): GainNode => {
