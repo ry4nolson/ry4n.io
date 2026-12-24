@@ -17,6 +17,7 @@ Personal portfolio for **Ryan Olson**. Built with React 19, React Router v7 (SSR
 - **Tags**: guitars, kitchen, pond, workshop, records, code. Defined in `src/lib/tags.ts`
 - **Posts** (`/blog`, `/blog/:slug`, `/rss.xml`): markdown in `content/posts/`, with optional recipe cards
 - **Code** (`/projects/:slug`, optional `/projects/:slug/changelog`): markdown in `content/projects/`
+- **Guitars** (`/guitars`, `/guitars/:slug`): every guitar in 3d. words in `content/guitars/`, models in `src/guitars/`
 - **About** (`/about`), the home sentence, page intros, footer and 404: markdown in `content/pages/`
 
 ## Writing a post
@@ -26,6 +27,10 @@ Add `content/posts/<slug>.md`. Frontmatter and options are in `content/posts/REA
 ## Adding a project
 
 Add `content/projects/<slug>.md`. The fields are in `content/projects/README.md`. Set `status: deprecated` with a `statusNote` to retire it. For a changelog, add `content/changelogs/<slug>.md`.
+
+## Adding a guitar
+
+Add `content/guitars/<slug>.md` (fields in `content/guitars/README.md`) and a model with the same name in `src/guitars/specs.ts` and `src/guitars/names.ts`. Models are code: a body outline in `outlines.ts`, a paint job in `finishes.ts`, and a list of parts. `build.ts` turns that into geometry and `scene.ts` runs the wall.
 
 ## Editing the other pages
 

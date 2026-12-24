@@ -1,6 +1,7 @@
 import { listPosts } from "~/lib/posts.server";
 import { listProjects } from "~/lib/projects.server";
 import { listChangelogSlugs } from "~/lib/changelogs.server";
+import { listGuitars } from "~/lib/guitars.server";
 import { TAGS } from "~/lib/tags";
 import { absoluteUrl } from "~/lib/site";
 
@@ -9,6 +10,8 @@ export function loader() {
   const entries: { path: string; lastmod?: string }[] = [
     { path: "/", lastmod: posts[0]?.date },
     ...TAGS.map((t) => ({ path: `/?t=${t.slug}` })),
+    { path: "/guitars" },
+    ...listGuitars().filter((g) => !g.draft).map((g) => ({ path: `/guitars/${g.slug}` })),
     { path: "/about" },
     { path: "/blog", lastmod: posts[0]?.date },
     ...posts.map((p) => ({ path: `/blog/${p.slug}`, lastmod: p.date })),
