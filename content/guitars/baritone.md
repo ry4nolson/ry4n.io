@@ -2,7 +2,7 @@
 title: "the Texas Beard Company baritone"
 order: 7
 shelves: [built]
-backdrop: cream
+backdrop: pale
 blurb: "a semi-hollow Tele body, a baritone neck and some food coloring."
 parts:
   - at: body
