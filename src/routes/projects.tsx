@@ -6,7 +6,7 @@ export function meta() {
   return seo({
     title: "Code · Ryan Olson",
     cardTitle: "Code",
-    description: "Software I've built: Clumsy, knURLink, Guitloft, The Annex, and one I've retired.",
+    description: "Software I've built: Clumsy, knURLink, Guitloft, The Annex, dutiHEHE, boomont, and one I've retired.",
     image: ogKey.projects,
   });
 }

@@ -88,6 +88,7 @@ export default function ProjectPage() {
           <div className="mt-4">
             <ScreenshotGallery shots={project.screenshots} title={project.title} />
           </div>
+          {project.credits && <p className="mt-4 max-w-3xl font-mono text-xs text-ink/60">{project.credits}</p>}
         </section>
       )}
 

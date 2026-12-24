@@ -27,6 +27,8 @@ export interface Project {
   sticker?: string;
   links: ProjectLink[];
   screenshots?: Screenshot[];
+  /** small print under the screenshots, for other people's work that needs a credit */
+  credits?: string;
 }
 
 export const projects: Project[] = [
@@ -144,6 +146,66 @@ export const projects: Project[] = [
       { src: "/screenshots/theannex/WhatsNewTab.png", alt: "What's New tab, changelog inside the app" },
       { src: "/screenshots/theannex/AboutTab.png", alt: "About tab, version and update controls" },
     ],
+  },
+  {
+    slug: "dutihehe",
+    title: "dutiHEHE",
+    tagline: "Pick which Mac app opens what, in bulk. Then catch it when something changes it back.",
+    description:
+      "macOS makes you fix file defaults one Get Info window at a time. Then Xcode updates and takes .json back anyway. dutiHEHE shows what your Mac really opens everything with, lets you change a whole pile at once, and tells you when something else messes with it. It's a UI on top of duti, a command line tool that does the same job with less clicking and more typing.",
+    features: [
+      "Every extension grouped by type. Change one, a few, or the whole category",
+      "Flip it around: pick an app, see what it owns, and hand it everything it can open",
+      "Handlers for links too, like http, mailto, tel, and zoommtg",
+      "A banner when a default changes behind your back. Review it, restore it, or let it go",
+      "Finds file types still pointed at apps you deleted",
+      "Undo, snapshots before bulk changes, and settings you can export to another Mac",
+    ],
+    platforms: ["macOS 13+"],
+    tags: ["macOS", "Swift", "duti", "Launch Services"],
+    status: "active",
+    sticker: "free",
+    links: [
+      { label: "Website", href: "https://dutihehe.netlify.app/" },
+      { label: "GitHub", href: "https://github.com/ry4nolson/dutiHEHE" },
+    ],
+    screenshots: [
+      { src: "/screenshots/dutihehe/extensions.webp", alt: "Extensions tab, file types grouped by category" },
+      { src: "/screenshots/dutihehe/apps.webp", alt: "Apps tab, every app and how many types it owns" },
+      { src: "/screenshots/dutihehe/schemes.webp", alt: "URL Schemes tab, what opens http, mailto, and the rest" },
+    ],
+  },
+  {
+    slug: "boomont",
+    title: "boomont",
+    tagline: "A small, wrong version of Beaumont, Texas that you can drive around in.",
+    description:
+      "A driving game that runs in your browser. It's the real town, squeezed: the good parts of Beaumont cut out at full size and slid together, with real streets, real aerial photos on the ground, and most of the roof heights from laser scans. Then I renamed most of it. The grocery store is called HELL. It's a parody, and it isn't connected to the city or any business in it.",
+    features: [
+      "Four views: straight down, tilted, behind the car, or in the driver's seat",
+      "Phone, keyboard, or controller. Nothing to install",
+      "Day, night, storms, and roads as bad as the real ones",
+      "Cops and six missions pulled from local news. Off until you turn them on",
+      "You can get out and ride the dog. Or the cat",
+      "Every car but the rat rod is built in code when the game loads. The three radio stations are synthesized too",
+    ],
+    platforms: ["Web"],
+    tags: ["JavaScript", "three.js", "Python", "OpenStreetMap"],
+    status: "active",
+    sticker: "free",
+    links: [
+      { label: "Play it", href: "https://boomont.beard.workers.dev" },
+      { label: "Website", href: "https://boomont.netlify.app" },
+      { label: "GitHub", href: "https://github.com/ry4nolson/boomont" },
+    ],
+    screenshots: [
+      { src: "/screenshots/boomont/hell.webp", alt: "HELL, the grocery store, and a school bus" },
+      { src: "/screenshots/boomont/maloo.webp", alt: "Riding Maloo past Olson's Garage" },
+      { src: "/screenshots/boomont/far-left.webp", alt: "The Far Left, a bar on the west edge of town" },
+      { src: "/screenshots/boomont/rain.webp", alt: "Downtown at night in the rain, from straight above" },
+    ],
+    credits:
+      "Map data © OpenStreetMap contributors, Overture Maps, Microsoft (ODbL). Aerial photos USDA NAIP and TxGIO. Laser scans USGS and TxGIO. Rat rod body based on a Honda S2000 model by Waqas Alam, CC BY 4.0, changed.",
   },
   {
     slug: "cutover",
