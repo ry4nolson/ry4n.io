@@ -22,7 +22,7 @@ related:                 # optional link at the bottom
   guitar: schecter
   label: "where the Invader went"
 post: deco-build         # optional. links to a post, but only once the post isn't a draft
-draft: true              # optional, only shows in `npm run dev`
+draft: true              # optional, only shows in `npm run dev` and Netlify previews
 ---
 
 The story.

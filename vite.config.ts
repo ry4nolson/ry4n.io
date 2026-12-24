@@ -12,10 +12,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // netlify). keep one generation per process on globalThis.
 const g = globalThis as { __ogRun?: Promise<number> };
 function ogImages(): Plugin {
+  const includeDrafts = process.env.VITE_SHOW_DRAFTS === "true" || process.env.NODE_ENV === "development";
   return {
     name: "og-images",
     async buildStart() {
-      g.__ogRun ??= generateOgImages(__dirname);
+      g.__ogRun ??= generateOgImages(__dirname, console.log, includeDrafts);
       await g.__ogRun;
     },
   };

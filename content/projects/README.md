@@ -18,7 +18,7 @@ screenshots:             # optional, put images in public/screenshots/
 credits: Optional small print under the screenshots.
 status: deprecated       # optional, retires it. leave it out for live projects
 statusNote: Why it's retired.
-draft: true              # optional, only shows in `npm run dev`
+draft: true              # optional, only shows in `npm run dev` and Netlify previews
 ---
 
 What it is. This goes in the orange box.

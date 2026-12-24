@@ -46,7 +46,7 @@ export default function PostPage() {
         <time dateTime={post.date}>{formatDate(post.date)}</time>
         <span>·</span>
         <span>{post.type === "recipe" ? "recipe" : `${post.readingMinutes} min read`}</span>
-        {post.draft && <span className="text-o-dark">· draft, only visible in dev</span>}
+        {post.draft && <span className="text-o-dark">· draft</span>}
       </div>
 
       <h1 className={`wall mt-5 text-6xl ${narrow ? "sm:text-[76px]" : "max-w-5xl sm:text-[88px]"}`}>

@@ -1,4 +1,5 @@
 import { SPEC_NAMES } from "~/guitars/names";
+import { SHOW_DRAFTS } from "./drafts";
 import { parseMarkdownFile, renderMarkdown, slugFromPath } from "./markdown.server";
 import { getPost } from "./posts.server";
 
@@ -63,7 +64,7 @@ const guitars = Object.entries(files)
     };
     return guitar;
   })
-  .filter((g) => import.meta.env.DEV || !g.draft)
+  .filter((g) => SHOW_DRAFTS || !g.draft)
   .sort((a, b) => (a.order === b.order ? a.title.localeCompare(b.title) : a.order - b.order));
 
 const exists = (slug: string) => guitars.some((g) => g.slug === slug);
