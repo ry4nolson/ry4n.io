@@ -1,16 +1,21 @@
 /* the wall. holds every guitar, works out where each one should be, and moves them there.
-   only draws when something is actually moving. */
+   only draws when something is moving, and backs off if the phone can't keep up. */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { buildGuitar, left, lightMetal, type BuiltGuitar } from "./build";
+import { makeHook, ORANGE, Room } from "./room";
 import { SPECS } from "./specs";
 
-const FOV = 24;
-const DIST = 100;
+const DIST = 62;
 /** how close two fingers can get you */
 const MAX_ZOOM = 7;
 /** inches of wall you can see, top to bottom */
-const VIEW_H = 2 * DIST * Math.tan(((FOV / 2) * Math.PI) / 180);
+const VIEW_H = 42.5;
+const FOV = (2 * Math.atan(VIEW_H / 2 / DIST) * 180) / Math.PI;
+const CHARCOAL = "#4b423b";
+const NIGHT = new THREE.Color("#3a322c");
+/** how long it keeps swaying after you leave it alone, in seconds */
+const BORED = 14;
 
 class Spring {
   v = 0;
@@ -46,7 +51,11 @@ interface Hung {
   yaw: Spring; pitch: Spring;
   fx: Spring; fy: Spring; fz: Spring;
   apart: Spring;
-  delay: number;
+  /** 1 is following the curve of the wall, 0 is out in front of you */
+  bend: Spring;
+  hook: THREE.Mesh | null;
+  /** which way it tumbles when it leaves the wall */
+  tumble: number;
   slot: { x: number; y: number; w: number; h: number } | null;
 }
 
@@ -63,8 +72,11 @@ export interface WallEvents {
 export class GuitarWall {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(FOV, 1, 20, 300);
-  private wall: THREE.Mesh;
+  private camera = new THREE.PerspectiveCamera(FOV, 1, 4, 260);
+  private world = new THREE.Group();
+  private room: Room;
+  private rim: THREE.DirectionalLight;
+  private flash: THREE.PointLight;
   private light: THREE.DirectionalLight;
   private hung = new Map<string, Hung>();
   private queue: string[];
@@ -78,13 +90,28 @@ export class GuitarWall {
   private pan = new Spring(0, 170, 26);
   private panMax = 0;
   private wallZ = new Spring(-1.3);
+  private floor = new Spring(-60, 60, 15);
+  private house = new Spring(1, 40, 13);
+  private ampIn = new Spring(0, 50, 13);
+  /** where you're standing, -1 to 1. the mouse moves it, or tilting the phone */
+  private lean = { x: new Spring(0, 40, 12), y: new Spring(0, 40, 12) };
+  private level: { x: number; y: number } | null = null;
+  private radius = 60;
+  private tint = new THREE.Color(CHARCOAL);
+  private paint = new THREE.Color();
+  private tintTo = new THREE.Color(CHARCOAL);
+  private energy = 0;
+  private dirty = false;
+  private touched = 0;
+  private onScreen = true;
+  private pace = { frames: 0, sum: 0, before: 0, ratio: 2, mirror: true, done: false };
   private hovered: string | null = null;
   private selected: string | null = null;
   private visible: string[];
   private insets: StageInsets = { top: 0, right: 0, bottom: 0, left: 0 };
   private focusPart: string | null = null;
   private sharp: string | null = null;
-  private drag: null | { mode: "spin" | "pan" | "strum"; id: number; x: number; y: number; moved: number; prev: number[] | null; t: number; hinged?: boolean } = null;
+  private drag: null | { mode: "spin" | "pan" | "strum"; id: number; x: number; y: number; moved: number; prev: number[] | null; t: number; vx: number; hinged?: boolean } = null;
   /** magnifies the finished picture. x and y are the spot in the middle, in unzoomed pixels */
   private zoom = { by: new Spring(1, 170, 26), x: new Spring(0, 170, 26), y: new Spring(0, 170, 26) };
   /** where the guitar turns from, once you've zoomed in on something */
@@ -95,12 +122,15 @@ export class GuitarWall {
   private pending: { timer: number; fire: () => void } | null = null;
   private tapped = { t: 0, x: 0, y: 0 };
   private touchedAt = -1e4;
+  /** how far up the string your finger is */
+  private touching: number | null = null;
   private amps = new Array(8).fill(0) as number[];
   private readonly off = new AbortController();
   private watcher: ResizeObserver;
+  private seen: IntersectionObserver;
 
   constructor(private canvas: HTMLCanvasElement, slugs: string[], private events: WallEvents, private still: boolean) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: false, powerPreference: "high-performance" });
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -121,12 +151,16 @@ export class GuitarWall {
     this.light.shadow.normalBias = 0.05;
     this.scene.add(this.light, this.light.target);
 
-    // the wall itself is the page's background color. this only catches shadows.
-    this.wall = new THREE.Mesh(new THREE.PlaneGeometry(600, 200), new THREE.ShadowMaterial({ opacity: 0.26 }));
-    this.wall.receiveShadow = true;
-    this.scene.add(this.wall);
+    // orange from behind, so the black ones don't disappear
+    this.rim = new THREE.DirectionalLight(ORANGE, 1.6);
+    this.rim.position.set(40, 14, -18);
+    this.flash = new THREE.PointLight("#ff8a3c", 0, 60, 1.4);
+    this.scene.add(this.rim, this.flash, this.world);
 
     const small = Math.min(window.innerWidth, window.innerHeight) < 700;
+    this.room = new Room(small);
+    this.world.add(this.room.group);
+    this.renderer.autoClear = false;
     this.ppi = small ? 24 : 34;
     this.visible = slugs.filter((s) => SPECS[s]);
     this.queue = [...this.visible];
@@ -143,6 +177,20 @@ export class GuitarWall {
     const both = (e: TouchEvent) => this.selected && e.touches.length > 1 && e.cancelable && e.preventDefault();
     canvas.addEventListener("touchstart", both, { signal, passive: false });
     canvas.addEventListener("touchmove", both, { signal, passive: false });
+    if (!this.still) {
+      window.addEventListener("pointermove", (e) => {
+        if (e.pointerType === "touch" || !this.onScreen) return;
+        this.stand((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+      }, { signal, passive: true });
+      // phones that make you ask first just don't get this one
+      window.addEventListener("deviceorientation", this.tilt, { signal });
+    }
+    document.addEventListener("visibilitychange", () => !document.hidden && this.wake(), { signal });
+    this.seen = new IntersectionObserver(([e]) => {
+      this.onScreen = e.isIntersecting;
+      if (this.onScreen) this.wake();
+    });
+    this.seen.observe(canvas);
     this.watcher = new ResizeObserver(() => this.resize());
     this.watcher.observe(canvas);
     this.resize();
@@ -150,10 +198,12 @@ export class GuitarWall {
 
   /* ---------- what the page calls ---------- */
 
-  show(o: { visible: string[]; selected: string | null; insets: StageInsets }) {
+  show(o: { visible: string[]; selected: string | null; insets: StageInsets; backdrop: string | null }) {
     const changed = o.selected !== this.selected;
     this.visible = o.visible.filter((s) => SPECS[s]);
     this.insets = o.insets;
+    this.tintTo.set(o.backdrop ?? CHARCOAL);
+    this.poke();
     if (changed) {
       const old = this.selected && this.hung.get(this.selected);
       if (old) {
@@ -208,6 +258,13 @@ export class GuitarWall {
     this.arrange();
   }
 
+  /** lights down, amp on */
+  setDirty(on: boolean) {
+    this.dirty = on;
+    this.arrange();
+    this.poke();
+  }
+
   /** for the + and - buttons */
   zoomBy(factor: number) {
     const { insets } = this;
@@ -217,7 +274,15 @@ export class GuitarWall {
   /** shake a string. the sound happens somewhere else. */
   ring(string: number, velocity = 1) {
     this.amps[string] = 0.09 * velocity;
-    this.wake();
+    this.energy = Math.min(1, this.energy + (this.dirty ? 0.55 : 0.3) * velocity);
+    const g = this.current();
+    const line = g?.built.strings[string];
+    if (g && line && !this.still) {
+      const p = line.saddle.clone().lerp(line.nut, this.touching ?? 0.08 + Math.random() * 0.12).applyMatrix4(g.built.model.matrixWorld);
+      this.room.sparks.burst(p, Math.round((this.dirty ? 26 : 9) * velocity), this.dirty ? 1.15 : 0.7);
+      this.room.ripple(p.x, p.y, (this.dirty ? 0.9 : 0.4) * velocity);
+    }
+    this.poke();
   }
 
   dispose() {
@@ -226,6 +291,8 @@ export class GuitarWall {
     this.dropPending();
     this.off.abort();
     this.watcher.disconnect();
+    this.seen.disconnect();
+    this.room.dispose();
     this.hung.forEach((g) => g.built.dispose());
     this.scene.environment?.dispose();
     this.renderer.dispose();
@@ -243,7 +310,7 @@ export class GuitarWall {
     this.w = w;
     this.h = h;
     this.unzoom(true);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.pace.ratio));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -261,19 +328,23 @@ export class GuitarWall {
 
   private arrange() {
     const viewW = (VIEW_H * this.w) / this.h;
+    this.radius = Math.max(viewW, 30);
     const px = VIEW_H / this.h;
     const { insets, visible } = this;
     const freeH = this.h - insets.top - insets.bottom;
     const rows = visible.length > 7 ? 2 : 1;
     const cols = Math.ceil(visible.length / rows);
     const rowH = (freeH * px) / rows;
-    const scale = Math.min((rowH * 0.92) / 44, 0.62);
-    const pitch = Math.max(Math.min((viewW * 0.95) / Math.max(cols, 1), 19 * scale), 14.6 * scale);
+    const scale = Math.min((rowH * 0.86) / 44, 0.62);
+    const pitch = Math.max(Math.min((viewW * 0.84) / Math.max(cols, 1), 19 * scale), 14.6 * scale);
     const midY = ((insets.bottom - insets.top) / 2) * px;
     const total = pitch * cols;
-    this.panMax = this.selected ? this.panMax : Math.max(0, (total - viewW) / 2 + 1);
+    this.panMax = this.selected ? this.panMax : Math.max(0, (total - viewW * 0.88) / 2 + 1);
     this.pan.target = THREE.MathUtils.clamp(this.pan.target, -this.panMax, this.panMax);
-    this.wallZ.target = this.selected ? -9 : -1.3;
+    this.wallZ.target = this.selected ? -20 : -1.3;
+    this.floor.target = -60;
+    this.ampIn.target = 0;
+    this.house.target = 1;
 
     for (const g of this.hung.values()) {
       const { built } = g;
@@ -291,14 +362,22 @@ export class GuitarWall {
 
       if (g.slug === this.selected) {
         const freeW = this.w - insets.left - insets.right;
-        const fit = Math.min((freeH * px * 0.93) / (built.top - built.bottom), (freeW * px * 0.92) / (built.halfWidth * 2));
+        const fit = Math.min((freeH * px * 0.88) / (built.top - built.bottom), (freeW * px * 0.92) / (built.halfWidth * 2));
+        g.bend.target = 0;
         const a = this.focusPart ? built.anchors[this.focusPart] : null;
         g.x.target = ((insets.left - insets.right) / 2) * px;
         g.y.target = midY;
         g.z.target = 4;
         // on a small screen the whole thing already fills it, so zoom relative to the free space instead
         const close = (Math.min(freeW, freeH) * px) / (this.focusPart === "body" || this.focusPart === "back" ? 17 : 8.5);
-        g.scale.target = a ? Math.max(close, fit * 1.3) : g.apart.target ? fit * 0.78 : fit;
+        g.scale.target = a ? Math.max(close, fit * 1.3) : g.apart.target ? fit * 0.74 : fit;
+        const spec = SPECS[g.slug];
+        const plugged = !!spec.tuning && (!spec.voice || spec.voice === "electric" || spec.voice === "bass");
+        if (this.dirty && plugged && spec.voice !== "bass") this.house.target = 0.2;
+        if (!a) {
+          this.floor.target = midY - ((built.top - built.bottom) / 2) * fit - 1.1;
+          this.ampIn.target = plugged && !g.apart.target ? 1 : 0;
+        }
         g.fx.target = a?.x ?? 0;
         g.fy.target = a?.y ?? mid;
         g.fz.target = a?.z ?? 0;
@@ -315,12 +394,15 @@ export class GuitarWall {
         g.fz.target = 0;
         g.pitch.target = 0;
         g.apart.target = 0;
+        g.bend.target = 1;
         const hot = !this.selected && this.hovered === g.slug;
         g.yaw.target = hot ? -0.38 : 0;
         if (this.selected || !g.slot) {
           // everything else falls off the wall
-          g.y.target = -VIEW_H * 1.15;
-          g.z.target = 0;
+          g.y.target = -VIEW_H * 1.25;
+          g.z.target = 14;
+          g.yaw.target = g.tumble * 2.2;
+          g.pitch.target = g.tumble * 1.3;
         } else {
           g.x.target = g.slot.x;
           g.y.target = g.slot.y;
@@ -350,13 +432,14 @@ export class GuitarWall {
   }
 
   private springs(g: Hung) {
-    return [g.x, g.y, g.z, g.scale, g.yaw, g.pitch, g.fx, g.fy, g.fz, g.apart];
+    return [g.x, g.y, g.z, g.scale, g.yaw, g.pitch, g.fx, g.fy, g.fz, g.apart, g.bend];
   }
 
   private settle() {
     for (const g of this.hung.values()) this.springs(g).forEach((s) => s.jump());
     this.pan.jump();
-    this.wallZ.jump();
+    [this.wallZ, this.floor, this.house, this.ampIn].forEach((s) => s.jump());
+    this.tint.copy(this.tintTo);
     Object.values(this.zoom).forEach((s) => s.jump());
   }
 
@@ -368,22 +451,26 @@ export class GuitarWall {
     slide.add(built.model);
     pivot.add(slide);
     root.add(pivot);
-    this.scene.add(root);
+    this.world.add(root);
+    const hook = SPECS[slug].neck ? makeHook() : null;
+    if (hook) this.world.add(hook);
     const mid = (built.top + built.bottom) / 2;
     const g: Hung = {
       slug, built, root, pivot, slide,
-      x: new Spring(0), y: new Spring(VIEW_H), z: new Spring(6), scale: new Spring(0.4),
+      x: new Spring(0), y: new Spring(0, 70, 14), z: new Spring(0, 34, 10), scale: new Spring(0.4),
       yaw: new Spring(0, 70, 13), pitch: new Spring(0, 70, 13),
       fx: new Spring(0), fy: new Spring(mid), fz: new Spring(0),
-      apart: new Spring(0, 60, 13),
-      delay: 0, slot: null,
+      apart: new Spring(0, 60, 13), bend: new Spring(1, 60, 14),
+      hook, tumble: (this.hung.size % 2 ? 1 : -1) * (0.7 + ((this.hung.size * 7) % 5) / 8), slot: null,
     };
     this.hung.set(slug, g);
     this.arrange();
-    // drop in right above its spot
+    // comes in from over your shoulder, spinning
     g.x.jump(g.x.target);
     g.scale.jump(g.scale.target);
-    g.yaw.x = 0.9;
+    g.y.x = g.y.target * 0.4 - 6;
+    g.z.x = 44;
+    g.yaw.x = 5 * g.tumble;
     if (slug === this.selected) g.yaw.target = -0.32;
     if (this.still) this.settle();
   }
@@ -391,9 +478,64 @@ export class GuitarWall {
   /* ---------- drawing ---------- */
 
   private wake() {
-    if (this.raf || this.dead) return;
+    if (this.raf || this.dead || !this.onScreen || document.hidden) return;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.frame);
+  }
+
+  /** you did something, so it stays lively for a bit */
+  private poke() {
+    this.touched = performance.now();
+    this.wake();
+  }
+
+  private stand(x: number, y: number) {
+    if (Math.abs(x - this.lean.x.target) + Math.abs(y - this.lean.y.target) < 0.03) return;
+    this.lean.x.target = THREE.MathUtils.clamp(x, -1, 1);
+    this.lean.y.target = THREE.MathUtils.clamp(y, -1, 1);
+    this.wake();
+  }
+
+  private tilt = (e: DeviceOrientationEvent) => {
+    if (e.beta === null || e.gamma === null || !this.onScreen) return;
+    // however you're holding it is level. it catches up slowly if you shift around.
+    this.level ??= { x: e.gamma, y: e.beta };
+    const side = e.gamma - this.level.x;
+    const front = e.beta - this.level.y;
+    if (Math.abs(side) > 60 || Math.abs(front) > 60) this.level = null;
+    else {
+      this.level.x += side * 0.006;
+      this.level.y += front * 0.006;
+      this.stand(side / 18, front / 18);
+    }
+  };
+
+  /** if frames are slow, draw fewer pixels, then lose the reflection */
+  private keepUp(ms: number) {
+    const p = this.pace;
+    if (ms > 1000 || p.done) return; // came back from somewhere else
+    p.frames++;
+    p.sum += ms;
+    // half a second or so of evidence, or a dozen frames when they're really dragging
+    if (p.frames < 45 && !(p.frames >= 8 && p.sum > 800)) return;
+    const avg = p.sum / p.frames;
+    p.frames = p.sum = 0;
+    if (avg < 22) {
+      p.before = 0;
+      return;
+    }
+    // dropping didn't buy anything, so the phone is capping frames (low power mode). put it back.
+    if (p.before && avg < 36 && avg > p.before * 0.92) {
+      p.ratio = 2;
+      p.mirror = true;
+      p.done = true;
+    } else {
+      p.before = avg;
+      if (p.ratio > 1) p.ratio = avg > 45 ? 1 : p.ratio - 0.5;
+      else if (p.mirror) p.mirror = false;
+      else p.done = true;
+    }
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, p.ratio));
   }
 
   private frame = (now: number) => {
@@ -404,16 +546,24 @@ export class GuitarWall {
       this.hang(this.queue.shift()!);
       if (!this.queue.length) this.events.onReady?.();
     }
-    const dt = Math.min((now - this.last) / 1000, 0.05);
+    else this.keepUp(now - this.last);
+    const dt = Math.min(Math.max(0, now - this.last) / 1000, 0.05);
     this.last = now;
     this.clock += dt;
-    let busy = this.queue.length > 0;
+    let busy = this.queue.length > 0 || this.room.sparks.alive;
+    if (!this.still && this.selected && now - this.touched < BORED * 1000) busy = true;
+    this.energy = this.energy < 0.004 ? 0 : this.energy * Math.exp(-dt * 2);
+    if (this.energy) busy = true;
+    if (Math.abs(this.tint.r - this.tintTo.r) + Math.abs(this.tint.g - this.tintTo.g) + Math.abs(this.tint.b - this.tintTo.b) > 0.004) {
+      this.tint.lerp(this.tintTo, 1 - Math.exp(-dt * 6));
+      busy = true;
+    } else this.tint.copy(this.tintTo);
     const steps = Math.max(1, Math.ceil(dt / 0.008));
     for (let i = 0; i < steps; i++) {
       const d = dt / steps;
       for (const g of this.hung.values()) for (const s of this.springs(g)) if (s.step(d)) busy = true;
       if (this.pan.step(d)) busy = true;
-      if (this.wallZ.step(d)) busy = true;
+      for (const s of [this.wallZ, this.floor, this.house, this.ampIn, this.lean.x, this.lean.y]) if (s.step(d)) busy = true;
       for (const s of Object.values(this.zoom)) if (s.step(d)) busy = true;
     }
     const cur = this.current();
@@ -426,33 +576,124 @@ export class GuitarWall {
       });
       cur.built.uTime.value = this.clock % 60;
     }
-    for (const g of this.hung.values()) this.place(g);
-    this.wall.position.z = this.wallZ.x;
-    this.lens();
-    this.renderer.render(this.scene, this.camera);
+    this.draw(dt);
     if (busy) this.raf = requestAnimationFrame(this.frame);
   };
 
+  /** a spot on the curved wall. s is how far along it, out is how far off it */
+  private onCurve(s: number, y: number, out: number, bend: number, to: THREE.Object3D) {
+    const turn = s / this.radius;
+    const r = this.radius - out;
+    to.position.set(THREE.MathUtils.lerp(s, Math.sin(turn) * r, bend), y, THREE.MathUtils.lerp(out, this.radius - Math.cos(turn) * r, bend));
+    to.rotation.y = -turn * bend;
+    return Math.abs(turn);
+  }
+
   private place(g: Hung) {
-    const onWall = g.slug !== this.selected;
-    g.root.visible = g.y.x > -VIEW_H * 1.05 && Math.abs(g.x.x + (onWall ? this.pan.x : 0)) < (VIEW_H * this.w) / this.h / 2 + 10;
+    const picked = g.slug === this.selected;
+    const along = g.x.x + this.pan.x * g.bend.x;
+    // it breathes a little while you're looking at it
+    const calm = this.still ? 0 : THREE.MathUtils.clamp(1 - (performance.now() - this.touched) / (BORED * 1000), 0, 1);
+    const sway = picked && !this.focusPart && this.zoom.by.target < 1.02 ? Math.min(1, calm * 3) : 0;
+    const turn = this.onCurve(along, g.y.x + Math.sin(this.clock * 1.3) * 0.22 * sway, g.z.x, g.bend.x, g.root);
+    g.root.visible = g.y.x > -VIEW_H * 1.2 && turn < 1.1;
+    if (g.hook) {
+      g.hook.visible = !this.selected && !!g.slot && turn < 1.1;
+      if (g.hook.visible && g.slot) {
+        const { built } = g;
+        this.onCurve(g.slot.x + this.pan.x, g.slot.y + (built.hang - (built.top + built.bottom) / 2) * g.scale.target, this.wallZ.x, 1, g.hook);
+        g.hook.scale.setScalar(g.scale.target);
+      }
+    }
     if (!g.root.visible) return;
-    g.root.position.set(g.x.x + (onWall ? this.pan.x : 0), g.y.x, g.z.x);
     g.root.scale.setScalar(g.scale.x);
-    g.pivot.rotation.set(g.pitch.x, g.yaw.x, 0);
+    g.pivot.rotation.set(g.pitch.x, g.yaw.x + Math.sin(this.clock * 0.8) * 0.07 * sway, 0);
     g.slide.position.set(-g.fx.x, -g.fy.x, -g.fz.x);
     g.built.explode(Math.max(0, g.apart.x));
     g.root.updateMatrixWorld();
+  }
+
+  private draw(dt: number) {
+    const { selected, insets, energy } = this;
+    for (const g of this.hung.values()) this.place(g);
+    const viewW = (VIEW_H * this.w) / this.h;
+    const middle = (((insets.left - insets.right) / 2) * VIEW_H) / this.h;
+    const dark = 1 - (this.house.x - 0.2) / 0.8;
+    const lamp = 0.75 + energy * 0.5;
+
+    // you, moving your head
+    const shake = this.dirty && !this.still ? energy * energy * 0.45 : 0;
+    const close = 1 / Math.max(1, this.zoom.by.x);
+    this.camera.position.set(
+      (this.lean.x.x * (selected ? 7 : 9) + Math.sin(this.clock * 91) * shake) * close,
+      (-this.lean.y.x * 4 + Math.cos(this.clock * 77) * shake) * close,
+      DIST
+    );
+    this.camera.lookAt(0, 0, 0);
+
+    const { room } = this;
+    if (selected) {
+      room.pool(0, middle, 3, 21, 0.75, "#fff0dc");
+      room.pool(1, middle - viewW * 0.42, this.floor.x + 2, 15, lamp * (0.25 + dark * 1.6), ORANGE);
+      room.pool(2, middle + viewW * 0.42, this.floor.x + 2, 15, lamp * (0.25 + dark * 1.6), ORANGE);
+      room.pool(3, middle, 18, 14, dark * lamp, "#ff9a52");
+    } else {
+      const drift = this.still ? 0 : this.clock * 0.35;
+      const wide = Math.max(viewW * 0.2, 8);
+      room.pool(0, Math.sin(drift) * viewW * 0.3, 9, wide, 2.1, "#ffe2c0");
+      room.pool(1, Math.sin(drift + 2.1) * viewW * 0.4, -10, wide, 2.6, ORANGE);
+      room.pool(2, Math.sin(drift + 4.2) * viewW * 0.4, 8, wide, 2.6, ORANGE);
+      room.pool(3, Math.sin(drift * 0.8 + 1) * viewW * 0.35, -8, wide, 1.6, "#ffcf9e");
+    }
+    const house = this.house.x * (selected ? 0.62 : 0.34);
+    room.update({
+      dt, time: this.clock, radius: this.radius + 1.3, wallZ: this.wallZ.x, floor: this.floor.x, house, dark, energy,
+      tint: this.paint.copy(this.tint).lerp(NIGHT, dark * 0.6), pixel: this.renderer.getPixelRatio() * (this.h / 800), middle,
+    });
+    const amp = room.amp;
+    amp.group.visible = this.ampIn.x > 0.02 && this.floor.x > -45;
+    if (amp.group.visible) {
+      const size = Math.min(0.56, viewW / 90 + 0.16);
+      amp.group.scale.setScalar(size);
+      const free = viewW * (1 - (insets.left + insets.right) / this.w);
+      amp.group.position.set(middle - free * 0.31 - (1 - this.ampIn.x) * 60, this.floor.x, -11);
+      amp.group.rotation.y = 0.32;
+      amp.pump(this.clock, energy * (this.dirty ? 1 : 0.5), dark);
+    }
+    this.light.intensity = 2.5 * (0.45 + 0.55 * this.house.x);
+    this.scene.environmentIntensity = 0.3 * (0.4 + 0.6 * this.house.x);
+    this.rim.intensity = 1.6 + dark * 3 + energy * 2;
+    this.flash.intensity = selected ? energy * (this.dirty ? 420 : 130) : 0;
+    this.flash.position.set(middle, this.floor.x + 12, 22);
+
+    this.lens();
+    const { renderer } = this;
+    renderer.clear();
+    if (selected && this.pace.mirror && this.floor.x > -45) {
+      // the reflection. everything drawn again upside down, and then the floor goes over it.
+      this.world.scale.y = -1;
+      this.world.position.y = this.floor.x * 2;
+      room.floor.visible = false;
+      room.flip(true);
+      renderer.shadowMap.autoUpdate = false;
+      this.light.shadow.intensity = 0;
+      renderer.render(this.scene, this.camera);
+      this.light.shadow.intensity = 1;
+      renderer.shadowMap.autoUpdate = true;
+      room.flip(false);
+      room.floor.visible = true;
+      this.world.scale.y = 1;
+      this.world.position.y = 0;
+      renderer.clearDepth();
+    }
+    renderer.render(this.scene, this.camera);
   }
 
   /** one finished frame, right now. this is how wall.jpg and row.webp got made. */
   snapshot() {
     while (this.queue.length) this.hang(this.queue.shift()!);
     this.settle();
-    this.wall.position.z = this.wallZ.x;
-    for (const g of this.hung.values()) this.place(g);
-    this.lens();
-    this.renderer.render(this.scene, this.camera);
+    this.draw(0);
     return this.canvas.toDataURL("image/png");
   }
 
@@ -511,6 +752,7 @@ export class GuitarWall {
     const { x, y } = this.zoom;
     const eye = new THREE.PerspectiveCamera(FOV, this.w / this.h, 1, 300);
     eye.position.copy(this.camera.position);
+    eye.quaternion.copy(this.camera.quaternion);
     eye.updateMatrixWorld();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((x.target / this.w) * 2 - 1, 1 - (y.target / this.h) * 2), eye);
@@ -572,12 +814,20 @@ export class GuitarWall {
 
   private under(x: number, y: number) {
     const px = VIEW_H / this.h;
-    const wx = (x - this.w / 2) * px - this.pan.x;
-    const wy = (this.h / 2 - y) * px;
+    const spot = new THREE.Object3D();
+    let best: string | null = null;
+    let nearest = Infinity;
     for (const g of this.hung.values()) {
-      if (g.slot && Math.abs(wx - g.slot.x) <= g.slot.w / 2 && Math.abs(wy - g.slot.y) < g.slot.h / 2) return g.slug;
+      if (!g.slot || this.onCurve(g.slot.x + this.pan.x, g.slot.y, 0, 1, spot) > 1.1) continue;
+      const near = DIST / (DIST - spot.position.z);
+      const p = spot.position.project(this.camera);
+      const dx = Math.abs(((p.x + 1) / 2) * this.w - x) * px;
+      const dy = Math.abs(((1 - p.y) / 2) * this.h - y) * px;
+      if (dx > (g.slot.w / 2) * near + 0.3 || dy > (g.slot.h / 2) * near || dx + dy > nearest) continue;
+      nearest = dx + dy;
+      best = g.slug;
     }
-    return null;
+    return best;
   }
 
   /** how far the pointer is to the right of each string in pixels, and which fret it's over */
@@ -603,7 +853,7 @@ export class GuitarWall {
     let fret = 0;
     const nut = g.built.strings[0].nut.y;
     if (along * nut > g.built.boardEnd) while (fret < g.built.frets && left(fret) > along) fret++;
-    return { gaps, fret };
+    return { gaps, fret, along: THREE.MathUtils.clamp(along, 0, 1) };
   }
 
   private overString(x: number, y: number, pad: number) {
@@ -615,6 +865,7 @@ export class GuitarWall {
 
   private down = (e: PointerEvent) => {
     if (e.button) return;
+    this.poke();
     const p = this.local(e);
     if (e.pointerType === "touch") {
       this.touchedAt = performance.now();
@@ -627,14 +878,17 @@ export class GuitarWall {
       }
       if (this.pinch) return;
     }
-    const base = { id: e.pointerId, x: p.x, y: p.y, moved: 0, prev: null, t: e.timeStamp };
+    const base = { id: e.pointerId, x: p.x, y: p.y, moved: 0, prev: null, t: e.timeStamp, vx: 0 };
     if (this.selected) {
       const slug = this.selected;
       const touch = e.pointerType === "touch";
       const s = this.overString(p.x, p.y, touch ? 12 : 7);
       if (s) {
         this.drag = { ...base, mode: "strum", prev: s.gaps };
-        const fire = () => this.events.onPluck?.(slug, s.string, s.fret, 0.8);
+        const fire = () => {
+          this.touching = s.along;
+          this.events.onPluck?.(slug, s.string, s.fret, 0.8);
+        };
         this.dropPending();
         if (touch) this.pending = { fire, timer: window.setTimeout(() => this.playPending(), 60) };
         else fire();
@@ -667,6 +921,7 @@ export class GuitarWall {
     const dy = p.y - d.y;
     d.moved += Math.abs(dx) + Math.abs(dy);
     const speed = Math.abs(dx) / Math.max(1, e.timeStamp - d.t);
+    d.vx = d.vx * 0.6 + (dx / Math.max(1, e.timeStamp - d.t)) * 0.4;
     d.x = p.x;
     d.y = p.y;
     d.t = e.timeStamp;
@@ -686,6 +941,7 @@ export class GuitarWall {
       if (s && d.prev && this.selected) {
         const hit = s.gaps.map((gap, i) => (gap > 0 !== d.prev![i] > 0 ? i : -1)).filter((i) => i >= 0);
         if (dx < 0) hit.reverse();
+        this.touching = s.along;
         for (const i of hit) this.events.onPluck?.(this.selected, i, s.fret, THREE.MathUtils.clamp(0.55 + speed * 0.4, 0.55, 1));
       }
       d.prev = s?.gaps ?? null;
@@ -703,6 +959,14 @@ export class GuitarWall {
     this.playPending();
     const d = this.drag;
     this.drag = null;
+    this.touching = null;
+    if (d && d.moved > 12 && e.timeStamp - d.t < 60 && !this.still) {
+      // let go while it's moving and it keeps going
+      const g = this.current();
+      if (d.mode === "spin" && g && this.zoom.by.target < 1.02) g.yaw.target += THREE.MathUtils.clamp(d.vx * 1.9, -7, 7);
+      if (d.mode === "pan") this.pan.target = THREE.MathUtils.clamp(this.pan.target + ((d.vx * 260) * VIEW_H) / this.h, -this.panMax, this.panMax);
+      this.poke();
+    }
     this.canvas.style.cursor = this.selected ? "grab" : "";
     if (d?.mode === "pan" && d.moved < 8) {
       const slug = this.under(d.x, d.y);
@@ -719,6 +983,7 @@ export class GuitarWall {
     this.touches.delete(e.pointerId);
     if (!this.touches.size) this.pinch = null;
     this.dropPending();
+    this.touching = null;
     this.drag = null;
   };
 
