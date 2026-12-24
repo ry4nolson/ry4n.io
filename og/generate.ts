@@ -240,7 +240,7 @@ function allCards(root: string): Card[] {
     { key: "home", title: "", custom: homeSentence(), ghost: "ryan" },
     { key: "about", title: "hi, I'm ryan. I have too many hobbies.", description: "Guitars, cooking, goldfish, 3D printing, lasers, records, and software since 2010.", ghost: "hi" },
     { key: "blog", title: "Writing", description: "Build logs, recipes, pond updates, and notes on software. Newest first.", ghost: "words" },
-    { key: "code", title: "Code", description: "Software I've built: Clumsy, knURLink, Guitloft, The Annex, and one I've retired.", tag: "code" },
+    { key: "code", title: "Code", description: "Software I've built: Clumsy, knURLink, Guitloft, The Annex, dutiHEHE, boomont, and one I've retired.", tag: "code" },
     ...TAGS.map((t) => ({ key: `tag-${t.slug}`, title: "", custom: homeSentence(t.slug), tag: t.slug })),
     ...projects.map((p) => ({
       key: `project-${p.slug}`,
