@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, useLocation, useSearchParams } from "react-router";
+import { Logo } from "./Logo";
 import { pageLinks, tagLinks } from "./nav";
 
 export function Header() {
@@ -16,8 +17,8 @@ export function Header() {
   return (
     <header className="relative z-50">
       <div className="mx-auto flex max-w-[1280px] items-center justify-between px-5 py-5 sm:px-10">
-        <Link to="/" className="text-xl font-extrabold tracking-tight transition hover:text-o">
-          ry4nolson
+        <Link to="/" aria-label="ry4n, home" className="transition hover:text-o">
+          <Logo className="h-9 w-auto" />
         </Link>
 
         <nav className="hidden items-center gap-5 font-mono text-[13px] lg:flex" aria-label="Main navigation">
