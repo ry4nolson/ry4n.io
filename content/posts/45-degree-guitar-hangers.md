@@ -25,7 +25,7 @@ flat, five guitars take up 65 inches, and that's with all of them touching. at 4
 
 ![top view of the same stretch of wall twice. five guitars hanging flat and touching, then six turned 45 degrees with space between them](/guitars/hangers/top-view.svg)
 
-the tradeoff is they stick out into the room more. it's just under 14 inches off the wall.
+the tradeoff is they stick out into the room more. just under 14 inches in the mockup.
 
 ## how they're made
 
