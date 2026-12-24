@@ -298,7 +298,7 @@ export class GuitarWall {
         g.z.target = 4;
         // on a small screen the whole thing already fills it, so zoom relative to the free space instead
         const close = (Math.min(freeW, freeH) * px) / (this.focusPart === "body" || this.focusPart === "back" ? 17 : 8.5);
-        g.scale.target = a ? Math.max(close, fit * 1.3) : g.apart.target ? fit * 0.84 : fit;
+        g.scale.target = a ? Math.max(close, fit * 1.3) : g.apart.target ? fit * 0.78 : fit;
         g.fx.target = a?.x ?? 0;
         g.fy.target = a?.y ?? mid;
         g.fz.target = a?.z ?? 0;

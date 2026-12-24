@@ -44,8 +44,10 @@ export interface GuitarSpec {
   /** cut all the way through */
   holes?: Pt[][];
   plates?: { outline: Pt[]; color: string; z?: number }[];
-  /** no neck on it, so cut the slot where one would go, down to this y */
+  /** no neck on it, so leave the pocket empty. it runs down to this y */
   pocketTo?: number;
+  /** the bare stuff inside the neck pocket */
+  raw?: string;
   neck?: {
     scale: number;
     /** set for fanned frets. scale is the low side */
@@ -226,6 +228,87 @@ function slab(pts: THREE.Vector2[], box: Box, depth: number, round: number, hole
   return out;
 }
 
+interface Pocket { half: number; from: number; to: number; floor: number }
+
+/** route a neck pocket into the top of a body. everything inside the box above the floor goes, and the hole gets
+    walls and a floor, which land in their own material group at the end. returns that group's number. */
+function route(geo: THREE.BufferGeometry, { half, from, floor }: Pocket) {
+  type V = number[]; // x y z, normal, uv
+  const src = ["position", "normal", "uv"].map((k) => geo.getAttribute(k));
+  const flat = geo.index ? Array.from(geo.index.array) : Array.from({ length: src[0].count }, (_, i) => i);
+  const read = (i: number): V => src.flatMap((a) => Array.from({ length: a.itemSize }, (_, k) => a.getComponent(flat[i], k)));
+  /** cut a flat polygon in two along one axis: [below, above] */
+  const split = (poly: V[], axis: number, value: number): [V[], V[]] => {
+    const below: V[] = [], above: V[] = [];
+    poly.forEach((a, i) => {
+      const b = poly[(i + 1) % poly.length];
+      const [da, db] = [a[axis] - value, b[axis] - value];
+      if (da <= 0) below.push(a);
+      if (da >= 0) above.push(a);
+      if (da * db < 0) {
+        const m = a.map((v, k) => lerp(v, b[k], da / (da - db)));
+        m[axis] = value;
+        below.push(m);
+        above.push(m);
+      }
+    });
+    return [below, above];
+  };
+  const groups = geo.groups.length ? geo.groups.map((g) => ({ ...g })) : [{ start: 0, count: flat.length, materialIndex: 0 }];
+  const out: V[][] = [...groups.map(() => []), []];
+  const cut = out[groups.length];
+  const fan = (list: V[], poly: V[]) => {
+    for (let i = 1; i < poly.length - 1; i++) list.push(poly[0], poly[i], poly[i + 1]);
+  };
+  const wall = (a: V, b: V, nx: number, ny: number) => {
+    const v = (p: V, z: number): V => [p[0], p[1], z, nx, ny, 0, 0, 0];
+    fan(cut, [v(a, floor), v(b, floor), v(b, b[2]), v(a, a[2])]);
+  };
+  groups.forEach((g, gi) => {
+    for (let i = g.start; i < g.start + g.count; i += 3) {
+      const tri = [read(i), read(i + 1), read(i + 2)];
+      const keep = (poly: V[]) => poly.length > 2 && fan(out[gi], poly);
+      if (tri.every((v) => v[0] <= -half) || tri.every((v) => v[0] >= half) || tri.every((v) => v[1] <= from)) {
+        keep(tri);
+        continue;
+      }
+      let [side, rest] = split(tri, 0, -half);
+      keep(side);
+      [rest, side] = split(rest, 0, half);
+      keep(side);
+      [side, rest] = split(rest, 1, from);
+      keep(side);
+      if (rest.length < 3) continue;
+      // whatever faces down has the pocket floor right above it
+      const [a, b, c] = rest;
+      if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < -1e-7) fan(cut, rest.map((v) => [v[0], v[1], floor, 0, 0, 1, 0, 0]).reverse());
+      const [under, gone] = split(rest, 2, floor);
+      keep(under);
+      if (gone.length < 3) continue;
+      gone.forEach((p, k) => {
+        const q = gone[(k + 1) % gone.length];
+        const on = (axis: number, value: number) => Math.abs(p[axis] - value) < 1e-5 && Math.abs(q[axis] - value) < 1e-5;
+        if (on(0, -half)) wall(p, q, 1, 0);
+        else if (on(0, half)) wall(p, q, -1, 0);
+        else if (on(1, from)) wall(p, q, 0, 1);
+      });
+    }
+  });
+  const all = out.flat();
+  [3, 3, 2].forEach((size, k) => {
+    const at = [0, 3, 6][k];
+    geo.setAttribute(["position", "normal", "uv"][k], new THREE.Float32BufferAttribute(all.flatMap((v) => v.slice(at, at + size)), size));
+  });
+  geo.setIndex(null);
+  geo.clearGroups();
+  let start = 0;
+  out.forEach((list, i) => {
+    geo.addGroup(start, list.length, i < groups.length ? groups[i].materialIndex : groups.length);
+    start += list.length;
+  });
+  return groups.length;
+}
+
 type Stuff = "metal" | "plastic" | "matte" | "lacquer";
 
 const STUFF: Record<Stuff, THREE.MeshStandardMaterialParameters> = {
@@ -335,6 +418,9 @@ function loft(ys: number[], section: (y: number) => [number, number][]) {
   return toCreasedNormals(g, 0.6);
 }
 
+/** how far the neck screws sit from the middle of the pocket */
+const screwSpread = (p: Pocket) => Math.min(0.97, (p.to - p.from) / 2 - 0.3);
+
 /** f(n) is how much string is left at fret n */
 export const left = (n: number) => Math.pow(2, -n / 12);
 
@@ -372,6 +458,22 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
   let bottom = -5;
   let top = 12;
   let halfWidth = 6.5;
+  /** route the pocket out of the body, bare wood and all */
+  const pocket = (hole: Pocket) => {
+    const group = flights[0].group;
+    const mesh = group.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>;
+    route(mesh.geometry, hole);
+    const inside = coat({ color: spec.raw ?? "#c49a68", side: THREE.DoubleSide }, "matte");
+    mesh.material = [...[mesh.material].flat(), inside];
+    const tray = new Tray();
+    const mid = (hole.from + hole.to) / 2;
+    const reach = screwSpread(hole);
+    for (const x of [-0.6, 0.6]) for (const y of [-reach, reach]) {
+      tray.add(peg(0.11, 0.01, 14), "#0b0705", "matte", at(x, mid + y, hole.floor + 0.006));
+      if (!spec.neck) tray.add(peg(0.11, 0.01, 14), "#0b0705", "matte", at(x, mid + y, -spec.depth - 0.006));
+    }
+    tray.into(group, mats);
+  };
   /** where the body stops and the neck's on its own */
   let joint = 7.9;
 
@@ -399,18 +501,20 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
       for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) - box.x) / box.w, (pos.getY(i) - box.y) / box.h);
       group.add(new THREE.Mesh(geo, coat({ map: paint(spec.front, pts, box, spec.pockets) })));
     } else {
-      const y = spec.pocketTo;
-      const slot: Pt[] = y === undefined ? [] : [[1.15, y, 1], [-1.15, y, 1]];
       const outline = BODIES[spec.body] as Pt[];
       const [first, last] = [outline[0], outline[outline.length - 1]];
       joint = Math.max(first[1], last[1]);
       // the wood under the neck ends square, whichever side the cutaway's on
       const low = first[1] > last[1] ? last : first;
-      if (y === undefined && spec.neck?.joint !== "through" && joint - low[1] > 0.05) {
-        // the cutaway curves up alongside the neck before it stops
-        const inner = outline.map((p): Pt => (p === low ? [p[0], p[1]] : p));
-        pts = trace([...inner, ...((spec.neck?.joint === "set" ? [[low[0] * 0.97, joint - 0.4], [low[0] * 0.72, joint, 1]] : [[low[0], joint - 0.12, 1], [low[0] * 0.92, joint, 1]]) as Pt[])]);
-      } else pts = trace([...outline, ...slot]);
+      if (spec.neck?.joint !== "through" && joint - low[1] > 0.05) {
+        const set = spec.neck?.joint === "set";
+        const lip = low[0] * 1.13;
+        const end: Pt[] = set
+          ? [[low[0], low[1]], [low[0] * 0.97, joint - 0.4], [low[0] * 0.72, joint, 1]] // the cutaway curves up into the neck
+          : [[lip, Math.min(low[1] + 0.35, joint - 0.3), 1], [lip, joint - 0.12, 1], [low[0], joint, 1]]; // a thin wall down the side of the pocket
+        const rest = outline.filter((p) => p !== low);
+        pts = trace(low === last ? [...rest, ...end] : [...end.reverse(), ...rest]);
+      } else pts = trace(outline);
       const box = boundsOf(pts);
       geo = slab(pts, box, spec.depth, spec.round ?? 0.16, (spec.holes ?? []).map(trace), spec.carve);
       const back = typeof spec.back === "string" ? { color: spec.back } : { map: paint(spec.back, pts, box) };
@@ -428,6 +532,8 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
     mesh.castShadow = mesh.receiveShadow = true;
     anchors.body = new THREE.Vector3(0, box.y + box.h * 0.42, 0);
     anchors.back = new THREE.Vector3(0, box.y + box.h * 0.42, -spec.depth);
+
+    if (spec.pocketTo !== undefined) pocket({ half: 1.1, from: spec.pocketTo, to: joint, floor: -0.66 });
 
     if (spec.plates) {
       const tray = new Tray();
@@ -551,21 +657,21 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
         return [[w, z + 0.05], [w, z - 0.002], [0, z - 0.006], [-w, z - 0.002], [-w, z + 0.05]];
       }), "#5a3218", "lacquer");
     }
-    if (bolt && spec.body !== "sticks") {
-      // you can always see a little of the pocket
-      for (const s of [-1, 1]) tray.add(new THREE.BoxGeometry(0.035, joint - from, 0.012), "#0c0806", "matte", at(s * (widthAt(joint) / 2 + 0.012), (joint + from) / 2, 0.004));
-    }
-    if (bolt) {
-      const mid = joint - (neck.screws === "ferrules" ? 1.6 : 1.45);
+    if (bolt && spec.body !== "none") {
+      // a hair of a gap all the way around, like a real one
+      const hole = { half: widthAt(boardEnd) / 2 + 0.025, from: from - 0.03, to: joint, floor: -0.705 };
+      pocket(hole);
+      const mid = (hole.from + hole.to) / 2;
+      const reach = screwSpread(hole);
       const z = -spec.depth;
       const modern = neck.screws === "ferrules";
       const tray = new Tray();
-      if (!modern) tray.add(block(2.0, 2.5, 0.09, 0.04), spec.hardware, "metal", at(0, mid, z - 0.035));
-      for (const x of modern ? [-0.56, 0.56] : [-0.74, 0.74]) for (const y of [-0.97, 0.97]) {
+      if (!modern) tray.add(block(2.0, reach * 2 + 0.56, 0.09, 0.04), spec.hardware, "metal", at(0, mid, z - 0.035));
+      for (const x of modern ? [-0.56, 0.56] : [-0.74, 0.74]) for (const y of [-reach, reach]) {
         const lift = modern ? z : z - 0.08;
-        if (modern) tray.add(peg(0.27, 0.05, 24), spec.hardware, "metal", at(x, mid + y * 0.85, lift - 0.01));
-        tray.add(new THREE.SphereGeometry(0.17, 16, 8).scale(1, 1, 0.34), modern ? "#8b8c8f" : spec.hardware, "metal", at(x, mid + y * (modern ? 0.85 : 1), lift - 0.01));
-        for (const turn of [0, Math.PI / 2]) tray.add(new THREE.BoxGeometry(0.17, 0.035, 0.02), "#111111", "matte", at(x, mid + y * (modern ? 0.85 : 1), lift - 0.063, turn + 0.4 + x));
+        if (modern) tray.add(peg(0.27, 0.05, 24), spec.hardware, "metal", at(x, mid + y, lift - 0.01));
+        tray.add(new THREE.SphereGeometry(0.17, 16, 8).scale(1, 1, 0.34), modern ? "#8b8c8f" : spec.hardware, "metal", at(x, mid + y, lift - 0.01));
+        for (const turn of [0, Math.PI / 2]) tray.add(new THREE.BoxGeometry(0.17, 0.035, 0.02), "#111111", "matte", at(x, mid + y, lift - 0.063, turn + 0.4 + x));
       }
       tray.into(part([0, 0, -6]), mats);
     }
@@ -640,7 +746,7 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
     /* head */
     const ends: THREE.Vector3[] = [];
     if (!head) {
-      tray.add(block(1.8, 1.25, 0.75, 0.1), "#141414", "matte", at(0, nutY + 0.75, 0.05));
+      tray.add(block(1.8, 1.25, 0.75, 0.1), neck.headSide, "matte", at(0, nutY + 0.75, 0.05));
       for (let i = 0; i < n; i++) {
         const x = -0.7 + (1.4 * i) / (n - 1);
         tray.add(peg(0.1, 0.16), spec.hardware, "metal", at(x, nutY + (i % 2 ? 0.95 : 0.6), 0.46));

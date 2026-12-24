@@ -20,6 +20,11 @@ const STRAT_GUARD: Pt[] = [
   [2.0, -1.2], [3.2, -3.2], [4.3, -3.3], [4.9, -1.9], [4.5, 0.4], [3.9, 2.4], [3.7, 4.2], [4.1, 6.4], [4.3, 7.8], [3.6, 7.6], [2.6, 6.6], [1.6, 6.4], [1.15, 7.0, 1],
 ];
 
+const BRIDGE_PLATE: Pt[] = [
+  [-1.65, 0.45, 1], [-1.57, 0.67], [-1.35, 0.75, 1], [1.35, 0.75, 1], [1.57, 0.67], [1.65, 0.45, 1],
+  [1.65, -2.05, 1], [1.57, -2.27], [1.35, -2.35, 1], [-1.35, -2.35, 1], [-1.57, -2.27], [-1.65, -2.05, 1],
+];
+
 export const SPECS: Record<string, GuitarSpec> = {
   schecter: {
     shimmer: 1.5, body: "superstrat", depth: 1.7, round: 0.3, carve: 0.6, front: blueQuilt, side: "#14314f", back: "#14314f", coat: "gloss",
@@ -38,7 +43,7 @@ export const SPECS: Record<string, GuitarSpec> = {
     controls: [{ kind: "knob", x: 4.1, y: 0.4, color: BLACK }, { kind: "knob", x: 4.8, y: -1.9, color: BLACK }, { kind: "switch", x: 3.0, y: -3.2, color: "#3a3a3d" }],
   },
   headless: {
-    body: "coffin", depth: 1.7, round: 0.05, front: fabric, side: "#a93315", back: scraps, coat: "satin",
+    raw: "#8f2c14", body: "coffin", depth: 1.7, round: 0.05, front: fabric, side: "#a93315", back: scraps, coat: "satin",
     neck: { joint: "bolt", scale: 24.75, frets: 22, board: "#4a2c22", wood: "#c98a4a", inlay: "dots", head: "headless", headFront: solid(BLACK), headSide: BLACK, nut: "#1a1a1a" },
     tuning: E, hardware: "#77787a", bridge: "headless", bridgeColor: "#232325",
     pickups: [{ id: "neck", kind: "humbucker", y: 5.7, color: BLACK }, { id: "bridge", kind: "humbucker", y: 1.6, color: BLACK }],
@@ -52,10 +57,10 @@ export const SPECS: Record<string, GuitarSpec> = {
     controls: [{ kind: "knob", x: 2.3, y: 0.6, color: "#a8621f" }],
   },
   baritone: {
-    body: "texas", depth: 1.6, round: 0.1, front: texasBeard, side: "#ee7424", back: "#e5681c", coat: "satin",
-    plates: [{ outline: [[2.2, 1.6, 1], [3.0, 2.4], [3.8, 1.9], [4.7, -0.2], [4.6, -1.0, 1], [3.4, -1.2]], color: "#17130f" }],
-    neck: { joint: "bolt", scale: 27, frets: 21, board: EBONY, wood: "#7a4a28", inlay: "blocks", binding: "#efe6cc", head: "paddle", headFront: solid("#1a1512"), headSide: "#5a3820" },
-    tuning: [35, 40, 45, 50, 54, 59], hardware: "#2e2e30", bridge: "hardtail",
+    raw: "#c98d52", body: "texas", depth: 1.6, round: 0.1, front: texasBeard, side: "#ee7424", back: "#e5681c", coat: "satin",
+    plates: [{ outline: [[2.2, 1.6, 1], [3.0, 2.4], [3.8, 1.9], [4.7, -0.2], [4.6, -1.0, 1], [3.4, -1.2]], color: "#17130f" }, { outline: BRIDGE_PLATE, color: "#17130f" }],
+    neck: { joint: "bolt", scale: 27, frets: 21, board: EBONY, wood: "#7a4a28", inlay: "blocks", binding: "#efe6cc", head: "headless", headFront: solid("#3a2a20"), headSide: "#3a2a20" },
+    tuning: [35, 40, 45, 50, 54, 59], hardware: "#2e2e30", bridge: "headless", bridgeColor: "#1b1b1d",
     pickups: [{ id: "neck", kind: "oval", y: 6.4, color: "#17130f" }, { id: "bridge", kind: "single", y: 2.1, color: "#17130f", ring: "#17130f", slant: -10 }],
     controls: [{ kind: "switch", x: 3.3, y: 1.0, color: "#77787a" }, { kind: "jack", x: 4.0, y: -0.5, color: "#9a9a9c" }],
   },
@@ -67,7 +72,7 @@ export const SPECS: Record<string, GuitarSpec> = {
     controls: [{ kind: "knob", x: 3.2, y: 1.2, color: "#b9babd" }, { kind: "switch", x: 4.2, y: -0.8, color: CHROME }],
   },
   jag: {
-    body: "offset", depth: 1.7, round: 0.3, carve: 0.6, front: donor, side: "#ef7d14", back: "#ef7d14", coat: "matte", hardware: BLACK,
+    raw: "#e07412", body: "offset", depth: 1.7, round: 0.3, carve: 0.6, front: donor, side: "#ef7d14", back: "#ef7d14", coat: "matte", hardware: BLACK,
     pocketTo: 6.0,
     pockets: [[0, 1.6, 2.9, 1.6]],
   },
@@ -195,7 +200,7 @@ export const SPECS: Record<string, GuitarSpec> = {
     tuners: null, hardware: BLACK,
   },
   logo: {
-    body: "telecaster", depth: 1.7, round: 0.14, front: bound("#0f0f10", "#e8761f", 0.16), side: "#e8761f", back: "#0f0f10", coat: "gloss", hardware: BLACK,
+    raw: "#2e2e30", body: "telecaster", depth: 1.7, round: 0.14, front: bound("#0f0f10", "#e8761f", 0.16), side: "#e8761f", back: "#0f0f10", coat: "gloss", hardware: BLACK,
     pocketTo: 6.6, spots: { beard: [-3.4, -2] },
     holes: [
       // neck pickup slot
