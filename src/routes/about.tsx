@@ -12,7 +12,6 @@ export function meta() {
 }
 
 const facts = [
-  { k: "runs", v: "ry4nolson LLC" },
   { k: "writing software since", v: "2010" },
   { k: "builds with", v: "Claude" },
   { k: "favorite color", v: "you can probably guess" },
@@ -38,7 +37,7 @@ export default function About() {
             ship.
           </p>
           <p>
-            The software runs under <strong>ry4nolson LLC</strong>. Most of it is free and open source.
+            Most of the software is free and open source.
           </p>
         </div>
 

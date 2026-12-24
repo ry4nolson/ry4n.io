@@ -30,7 +30,7 @@ export function Footer() {
           <a href="/rss.xml" className="hover:text-o">rss</a>
         </nav>
         <p className="mt-10 border-t border-cream/15 pt-6 font-mono text-xs text-cream/50">
-          © {year} Ryan Olson · ry4nolson LLC · built with Claude, steered by me
+          © {year} Ryan Olson · built with Claude, steered by me
         </p>
       </div>
     </footer>
