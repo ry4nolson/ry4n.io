@@ -116,6 +116,47 @@ export class GuitarSound {
     this.ringing.set(string, gain);
   }
 
+  private lastClash = 0;
+  /** two of them knocking together. open strings ring a little. crash is one hitting the floor */
+  clash(power: number, notes: number[], crash = false) {
+    const { ctx } = this;
+    if (ctx.state !== "running") {
+      void ctx.resume(); // the browser wants a tap first
+      return;
+    }
+    const at = ctx.currentTime + 0.004;
+    if (at - this.lastClash < 0.05 && !crash) return;
+    this.lastClash = at;
+    this.hiss ??= this.noise();
+    const thump = (freq: number, q: number, level: number, fade: number) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.hiss;
+      const f = ctx.createBiquadFilter();
+      f.type = "bandpass";
+      f.frequency.value = freq * (0.85 + Math.random() * 0.3);
+      f.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(level, at);
+      g.gain.exponentialRampToValueAtTime(0.0008, at + fade);
+      src.connect(f).connect(g).connect(this.out);
+      src.start(at, Math.random() * 0.4, fade + 0.05);
+    };
+    thump(crash ? 95 : 230, 2.2, power * (crash ? 3.4 : 1.7), crash ? 0.5 : 0.13);
+    thump(1500, 1.2, power * 0.4, crash ? 0.3 : 0.05);
+    for (const midi of notes) {
+      const o = ctx.createOscillator();
+      o.type = "triangle";
+      o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12) * (1 + (Math.random() - 0.5) * 0.012);
+      const g = ctx.createGain();
+      const fade = crash ? 2.2 : 0.9;
+      g.gain.setValueAtTime(power * 0.09, at);
+      g.gain.exponentialRampToValueAtTime(0.0005, at + fade);
+      o.connect(g).connect(this.out);
+      o.start(at);
+      o.stop(at + fade);
+    }
+  }
+
   /* ---------- the show ---------- */
 
   /** plays that guitar's song. onStep runs when you'd hear it, not when it gets scheduled */

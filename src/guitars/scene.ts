@@ -4,7 +4,9 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { left, lightMetal } from "./build";
 import { Builder } from "./builder";
+import { touch, type Hanging } from "./bump";
 import { Gig, Glow } from "./gig";
+import type { Dent } from "./dents";
 import type { BuiltGuitar } from "./pack";
 import { makeHook, ORANGE, Room } from "./room";
 import { SPECS } from "./specs";
@@ -19,6 +21,8 @@ const STEPS = [
   { ratio: 1.25, half: true, mirror: false, glow: false },
   { ratio: 1, half: true, mirror: false, glow: false },
 ];
+/** a guitar on the wall can swing this far, roughly. radians */
+const SWING = 0.7;
 const MEMORY = "wall-steps";
 
 const DIST = 62;
@@ -87,6 +91,12 @@ interface Hung {
   loose: number;
   /** all of the above, so nobody has to list them every frame */
   all: Spring[];
+  /** 1 is mint, 0 is coming off the wall */
+  health: number;
+  /** seconds since it got knocked off, or null */
+  fall: number | null;
+  /** chips that haven't been painted on yet */
+  chips: Dent[];
   /** a paint job waiting for it to hold still. null is the everyday one */
   coat: Parameters<BuiltGuitar["wear"]>[0] | undefined;
   landed: boolean;
@@ -105,6 +115,11 @@ export interface WallEvents {
   onPick?: (slug: string) => void;
   /** string index counts from the low one */
   onPluck?: (slug: string, string: number, fret: number, velocity: number) => void;
+  /** two of them knocked together. power is 0 to 1 */
+  onClash?: (a: string, b: string, power: number) => void;
+  /** one came off the wall */
+  onCrash?: (slug: string) => void;
+  onHurt?: (slug: string, hurt: boolean) => void;
   onReady?: () => void;
 }
 
@@ -122,6 +137,9 @@ export class GuitarWall {
   private ready = false;
   /** never mind the entrance */
   private rush = false;
+  /** how much each pair overlaps just hanging there, and when they last hit */
+  private pairs = new Map<string, { slack: number; hit: number }>();
+  private seed = 1;
   /** it's a phone */
   private small: boolean;
   private w = 1;
@@ -193,6 +211,7 @@ export class GuitarWall {
   private tapped = { t: 0, x: 0, y: 0 };
   private touchedAt = -1e4;
   private pressed = 0;
+  private grabbed = false;
   /** how far up the string your finger is */
   private touching: number | null = null;
   private amps = new Array(8).fill(0) as number[];
@@ -519,7 +538,8 @@ export class GuitarWall {
     const rowH = (freeH * px) / rows;
     const scale = Math.min((rowH * 0.86) / 44, 0.62);
     this.hangs = scale;
-    const pitch = Math.max(Math.min((viewW * 0.84) / Math.max(cols, 1), 19 * scale), 14.6 * scale);
+    this.pairs.clear();
+    const pitch = Math.max(Math.min((viewW * 0.84) / Math.max(cols, 1), 19 * scale), 16.2 * scale);
     const midY = ((insets.bottom - insets.top) / 2) * px;
     const total = pitch * cols;
     this.panMax = this.selected ? this.panMax : Math.max(0, (total - viewW * 0.88) / 2 + 1);
@@ -572,6 +592,9 @@ export class GuitarWall {
           [g.fx, g.fy, g.fz].forEach((s, k) => (s.target = on.getComponent(k)));
         }
         this.sharpen(g.slug);
+      } else if (g.fall !== null) {
+        // already on its way down
+        if (this.selected) this.rehang(g);
       } else {
         g.fx.target = 0;
         g.fy.target = mid;
@@ -678,19 +701,150 @@ export class GuitarWall {
       fx: new Spring(0), fy: new Spring(mid), fz: new Spring(0),
       apart: new Spring(0, 60, 13), bend: new Spring(1, 60, 14),
       hook, swing: new Spring(0, (34 + spin * 14) * (40 / Math.max(26, built.top - built.bottom)), 1.15 + spin * 0.4), twist: new Spring(0, 24 + spin * 9, 1.5),
-      loose: 1 + spin * 0.5, all: [], coat: undefined, landed: false, tumble: (this.hung.size % 2 ? 1 : -1) * (0.7 + ((this.hung.size * 7) % 5) / 8), slot: null,
+      loose: 1 + spin * 0.5, all: [], coat: undefined, health: 1, fall: null, chips: [], landed: false, tumble: (this.hung.size % 2 ? 1 : -1) * (0.7 + ((this.hung.size * 7) % 5) / 8), slot: null,
     };
     g.all = [g.x, g.y, g.z, g.scale, g.yaw, g.pitch, g.fx, g.fy, g.fz, g.apart, g.bend, g.swing, g.twist];
     this.hung.set(slug, g);
     this.arrange();
-    // comes in from over your shoulder, spinning
-    g.x.jump(g.x.target);
-    g.scale.jump(g.scale.target);
-    g.y.x = g.y.target * 0.4 - 6;
-    g.z.x = 44;
-    g.yaw.x = 5 * g.tumble;
+    this.enter(g);
     if (slug === this.selected) g.yaw.target = -0.32;
     if (this.still) this.settle();
+  }
+
+  /** comes in from over your shoulder, spinning */
+  private enter(g: Hung) {
+    g.x.jump(g.x.target);
+    g.scale.jump(g.scale.target);
+    Object.assign(g.y, { x: g.y.target * 0.4 - 6, v: 0 });
+    Object.assign(g.z, { x: 44, v: 0 });
+    Object.assign(g.yaw, { x: 5 * g.tumble, v: 0 });
+    g.pitch.jump(0);
+    g.swing.jump(0);
+    g.twist.jump(0);
+    g.landed = false;
+  }
+
+  /* ---------- hitting each other ---------- */
+
+  private hangingAt(g: Hung, roll: number): Hanging {
+    const scale = g.scale.x;
+    return { outline: g.built.outline, hang: g.built.hang, x: g.x.x, y: g.y.x + (g.built.hang - g.fy.x) * scale, scale, roll };
+  }
+
+  /** next door neighbors only. shoves them apart and trades their speed */
+  private bump() {
+    const { visible } = this;
+    const cols = Math.ceil(visible.length / (visible.length > 7 ? 2 : 1));
+    // up isn't solid. leaning out, flying in or falling, you miss the neighbors
+    const solid = (g?: Hung) => g && g.slot && g.fall === null && g.landed && Math.abs(g.z.x) < 2 && g.bend.x > 0.9;
+    for (let i = 0; i + 1 < visible.length; i++) {
+      if ((i + 1) % cols === 0) continue;
+      const a = this.hung.get(visible[i]);
+      const b = this.hung.get(visible[i + 1]);
+      if (!a || !b || !solid(a) || !solid(b)) continue;
+      const [ra, rb] = [a, b].map((g) => SWING * Math.tanh(g.swing.x / SWING));
+      if (Math.abs(ra) + Math.abs(rb) < 0.006) continue;
+      const key = a.slug + b.slug;
+      let pair = this.pairs.get(key);
+      if (!pair) this.pairs.set(key, (pair = { slack: touch(this.hangingAt(a, 0), this.hangingAt(b, 0))?.deep ?? 0, hit: -1 }));
+      const at = [this.hangingAt(a, ra), this.hangingAt(b, rb)];
+      const t = touch(at[0], at[1]);
+      const deep = t ? t.deep - pair.slack : 0;
+      if (!t || deep <= 0.01) continue;
+      // the further down from the hook, the easier it is to push
+      const arm = [at[0].y - t.y, at[1].y - t.y].map((v) => Math.max(2, v));
+      const long = [a, b].map((g) => (g.built.hang - g.built.bottom) * g.scale.x);
+      const give = arm.map((v, k) => (v / long[k]) ** 2);
+      // the roll on screen bends off near the end of the swing, so go back and forth between that and the spring
+      const bend = [ra, rb].map((v) => Math.max(0.2, 1 - (v / SWING) ** 2));
+      const closing = a.swing.v * bend[0] * arm[0] - b.swing.v * bend[1] * arm[1];
+      const total = give[0] + give[1];
+      a.swing.x -= (deep * give[0]) / total / arm[0] / bend[0];
+      b.swing.x += (deep * give[1]) / total / arm[1] / bend[1];
+      if (closing <= 0) continue;
+      const push = (1.55 * closing) / total;
+      a.swing.v -= (push * give[0]) / arm[0] / bend[0];
+      b.swing.v += (push * give[1]) / arm[1] / bend[1];
+      a.twist.v += closing * 0.03;
+      b.twist.v += closing * 0.03;
+      if (closing < 4 || this.clock - pair.hit < 0.12) continue;
+      pair.hit = this.clock;
+      this.hurt(a, b, t, closing);
+    }
+  }
+
+  private hurt(a: Hung, b: Hung, t: NonNullable<ReturnType<typeof touch>>, speed: number) {
+    // they bump a little settling in. nobody did that
+    if (!this.grabbed) return;
+    const power = THREE.MathUtils.clamp(speed / 55, 0, 1);
+    this.events.onClash?.(a.slug, b.slug, power);
+    // a tap's just a tap
+    if (speed < 13) return;
+    const spot = new THREE.Object3D();
+    this.onCurve(t.x + this.pan.x, t.y, 1, 1, spot);
+    this.room.sparks.burst(spot.position, Math.round(3 + power * 16), 0.35 + power * 0.5);
+    for (const [g, at, side] of [[a, t.a, 1], [b, t.b, -1]] as const) {
+      const hard = THREE.MathUtils.clamp(power * (0.6 + Math.random() * 0.6), 0.05, 1);
+      const { face } = g.built;
+      const room = face && at.y > face.box.y && at.y < face.box.y + face.box.h;
+      if (room) g.chips.push({ x: at.x - side * 0.15, y: at.y, hard, inward: side > 0 ? Math.PI : 0, seed: this.seed++ });
+      if (g.health === 1) this.events.onHurt?.(g.slug, true);
+      g.health -= 0.03 + hard * 0.13;
+      if (g.health <= 0) this.knockOff(g);
+    }
+  }
+
+  private knockOff(g: Hung) {
+    g.fall = 0;
+    g.y.v = 14;
+    g.z.v = 46;
+    this.events.onCrash?.(g.slug);
+    if (this.hovered === g.slug) this.hover(null);
+  }
+
+  /** good as new */
+  private rehang(g: Hung) {
+    g.fall = null;
+    g.health = 1;
+    g.chips = [];
+    g.built.mend();
+    this.events.onHurt?.(g.slug, false);
+  }
+
+  /** the luthier's in */
+  mend(slug: string) {
+    const g = this.hung.get(slug);
+    if (!g) return;
+    this.rehang(g);
+    const p = new THREE.Vector3(g.x.x, g.y.x, g.z.x + 4);
+    if (!this.still) this.room.sparks.burst(p, 40, 1);
+    this.poke();
+  }
+
+  /** gravity, for the ones that came off */
+  private drop(d: number) {
+    for (const g of this.hung.values()) {
+      if (g.fall === null) continue;
+      const before = g.fall;
+      g.fall += d;
+      if (g.fall < 2.6) {
+        g.y.target = g.y.x;
+        g.y.v -= 330 * d;
+        g.y.x = Math.max(g.y.x, -VIEW_H * 1.5);
+        g.z.target = 12;
+        g.pitch.target = g.tumble * 1.6;
+        g.yaw.target = g.tumble * 1.4;
+        // about when it'd hit the floor
+        if (before < 0.55 && g.fall >= 0.55) {
+          this.room.ripple(g.x.x + this.pan.x, -VIEW_H / 2, 1);
+          for (const o of this.hung.values()) if (o !== g && o.fall === null) o.swing.v += (Math.random() - 0.5) * 0.7;
+        }
+      } else {
+        this.rehang(g);
+        this.arrange();
+        this.enter(g);
+      }
+    }
   }
 
   /* ---------- drawing ---------- */
@@ -843,10 +997,20 @@ export class GuitarWall {
           g.swing.v -= (jerk * 0.05 + this.pan.v * d * 0.3) * g.loose * g.bend.x;
           g.twist.v += (jerk * 0.03 + this.pan.v * d * 0.14) * g.tumble * g.bend.x;
         }
+        this.bump();
+        this.drop(d);
       }
       for (const s of [this.stage, this.shot.turn, this.shot.near, this.shot.low]) if (s.step(d)) busy = true;
       for (const s of [this.wallZ, this.floor, this.house, this.ampIn, this.lean.x, this.lean.y]) if (s.step(d)) busy = true;
       for (const s of Object.values(this.zoom)) if (s.step(d)) busy = true;
+    }
+    // chips, one guitar a frame
+    for (const g of this.hung.values()) {
+      if (g.fall !== null) busy = true;
+      if (!g.chips.length) continue;
+      busy = true;
+      g.chips.splice(0).forEach((c) => g.built.dent(c));
+      break;
     }
     // new paint goes on once it's holding still, one a frame
     for (const g of this.hung.values()) {
@@ -924,7 +1088,7 @@ export class GuitarWall {
     }
     g.root.scale.setScalar(g.scale.x);
     // gets harder to push the further out it is, instead of hitting a stop
-    const roll = 0.7 * Math.tanh(g.swing.x / 0.7);
+    const roll = SWING * Math.tanh(g.swing.x / SWING);
     const twist = 0.5 * Math.tanh(g.twist.x / 0.5) * g.bend.x;
     const drop = g.built.hang - g.fy.x;
     g.pivot.position.set(Math.sin(roll) * drop, (1 - Math.cos(roll)) * drop, 0);
@@ -1169,7 +1333,7 @@ export class GuitarWall {
     let best: string | null = null;
     let nearest = Infinity;
     for (const g of this.hung.values()) {
-      if (!g.slot || this.onCurve(g.slot.x + this.pan.x, g.slot.y, 0, 1, spot) > 1.1) continue;
+      if (!g.slot || g.fall !== null || this.onCurve(g.slot.x + this.pan.x, g.slot.y, 0, 1, spot) > 1.1) continue;
       const near = DIST / (DIST - spot.position.z);
       const p = spot.position.project(this.camera);
       const dx = Math.abs(((p.x + 1) / 2) * this.w - x) * px;
@@ -1190,7 +1354,7 @@ export class GuitarWall {
       return { x: ((p.x + 1) / 2) * this.w, y: ((1 - p.y) / 2) * this.h };
     };
     for (const g of this.hung.values()) {
-      if (!g.slot || !g.root.visible) continue;
+      if (!g.slot || !g.root.visible || g.fall !== null) continue;
       const a = flat(g, g.built.top);
       const b = flat(g, g.built.bottom);
       const [vx, vy] = [b.x - a.x, b.y - a.y];
@@ -1241,6 +1405,7 @@ export class GuitarWall {
 
   private down = (e: PointerEvent) => {
     if (e.button) return;
+    this.grabbed = true;
     this.poke();
     const p = this.local(e);
     if (e.pointerType === "touch") {

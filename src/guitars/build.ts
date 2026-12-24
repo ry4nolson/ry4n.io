@@ -99,6 +99,8 @@ export interface RawGuitar {
   /** where each group of parts goes when it comes apart */
   flights: { group: THREE.Group; to: THREE.Vector3; spin: number }[];
   paints: Painted[];
+  /** which painting is the front of the body, and where it sits. for chipping it */
+  face: { art: number; box: Box; wood: string } | null;
   far: (cell: number) => THREE.Group;
   model: THREE.Group;
   /** how far up and down it goes, and how wide */
@@ -446,6 +448,8 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): RawGuitar {
   const mats = sharedMaterials();
   const paints: Painted[] = [];
   const anchors: RawGuitar["anchors"] = {};
+  let face: RawGuitar["face"] = null;
+  const front = (box: Box) => (face = { art: paints.length - 1, box, wood: spec.raw ?? "#c49a68" });
   const flights: { group: THREE.Group; to: THREE.Vector3; spin: number }[] = [];
   const part = (to: [number, number, number], spin = 0) => {
     const group = new THREE.Group();
@@ -514,6 +518,7 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): RawGuitar {
       const uv = geo.getAttribute("uv") as THREE.BufferAttribute;
       for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) - box.x) / box.w, (pos.getY(i) - box.y) / box.h);
       group.add(new THREE.Mesh(geo, coat({ map: paint(spec.front, pts, box, spec.pockets) })));
+      front(box);
     } else {
       const outline = BODIES[spec.body] as Pt[];
       const [first, last] = [outline[0], outline[outline.length - 1]];
@@ -533,6 +538,7 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): RawGuitar {
       geo = slab(pts, box, spec.depth, spec.round ?? 0.16, (spec.holes ?? []).map(trace), spec.carve);
       const back = typeof spec.back === "string" ? { color: spec.back } : { map: paint(spec.back, pts, box) };
       const map = paint(spec.front, pts, box, spec.pockets);
+      front(box);
       // the lacquer on top stays flat. only the wood under it moves in the light.
       const face = coat(spec.shimmer ? { map, bumpMap: map, bumpScale: spec.shimmer } : { map });
       group.add(new THREE.Mesh(geo, [face, coat({ color: spec.side }), coat(back)]));
@@ -876,7 +882,7 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): RawGuitar {
   model.updateMatrixWorld(true);
 
   return {
-    model, top, bottom, hang: strings.length || neck ? headAt : top, halfWidth, anchors, strings, boardEnd, flights, paints,
+    model, top, bottom, hang: strings.length || neck ? headAt : top, halfWidth, anchors, strings, boardEnd, flights, paints, face,
     frets: neck?.frets ?? 0,
     far: (cell) => {
       const group = new THREE.Group();

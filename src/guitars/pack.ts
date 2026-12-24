@@ -1,6 +1,8 @@
 /* a built guitar, flattened into plain arrays so a worker can hand it over without freezing the page.
    pack() is the worker's end, unpack() turns it back into something three.js can draw. */
 import * as THREE from "three";
+import { outlineOf, type Outline } from "./bump";
+import { drawDent, type Dent } from "./dents";
 import { grainSheet, blank } from "./finishes";
 import { buildGuitar, sharedMaterials, stringMaterial, woodSheets, type GuitarSpec, type Painted, type RawGuitar, type StringLine, type Stuff } from "./build";
 
@@ -28,12 +30,14 @@ export interface Packed {
   parts: { to: P3; spin: number; pieces: Piece[] }[];
   far: Piece[] | null;
   art: Picture[];
+  face: RawGuitar["face"];
+  outline: Outline;
   top: number; bottom: number; hang: number; halfWidth: number; frets: number; boardEnd: number;
   anchors: Record<string, P3>;
   strings: { saddle: P3; nut: P3 }[];
 }
 
-export interface BuiltGuitar extends Pick<Packed, "top" | "bottom" | "hang" | "halfWidth" | "frets" | "boardEnd"> {
+export interface BuiltGuitar extends Pick<Packed, "top" | "bottom" | "hang" | "halfWidth" | "frets" | "boardEnd" | "outline" | "face"> {
   model: THREE.Group;
   /** the same guitar for when it's an inch tall */
   far: THREE.Group | null;
@@ -48,6 +52,9 @@ export interface BuiltGuitar extends Pick<Packed, "top" | "bottom" | "hang" | "h
   detail: (on: boolean) => void;
   /** swap in a sharper paint job. nothing puts the first one back */
   wear: (art: Picture[] | null) => void;
+  /** chip the paint. it stays chipped, sharp copy too, till you mend it */
+  dent: (d: Dent) => void;
+  mend: () => void;
   dispose: () => void;
 }
 
@@ -91,7 +98,10 @@ const flat = (v: THREE.Vector3): P3 => [v.x, v.y, v.z];
 export function pack(spec: GuitarSpec, ppi: number, cell: number): { packed: Packed; raw: RawGuitar } {
   const raw = buildGuitar(spec, ppi);
   const { top, bottom, hang, halfWidth, frets, boardEnd, paints } = raw;
+  raw.model.updateMatrixWorld(true);
+  const points = meshes(raw.model).map((m) => m.geometry.clone().applyMatrix4(m.matrixWorld).getAttribute("position").array);
   const packed: Packed = {
+    face: raw.face, outline: outlineOf(points, bottom, top),
     top, bottom, hang, halfWidth, frets, boardEnd,
     parts: raw.flights.map((f) => ({ to: flat(f.to), spin: f.spin, pieces: meshes(f.group).map((m) => piece(m, paints)) })),
     far: cell ? meshes(raw.far(cell)).map((m) => piece(m, paints)) : null,
@@ -110,11 +120,13 @@ export const cargo = (p: Packed): Transferable[] => [
 
 /* ---------- the page's end ---------- */
 
+const isBitmap = (i: Picture): i is ImageBitmap => typeof ImageBitmap !== "undefined" && i instanceof ImageBitmap;
+
 /** bitmaps come over already upside down, which is how the gpu likes them */
 function hangPicture(t: THREE.Texture, image: Picture) {
   t.dispose(); // three won't resize one that's already on the gpu
   t.image = image;
-  t.flipY = !(typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap);
+  t.flipY = !isBitmap(image);
   t.needsUpdate = true;
 }
 
@@ -186,9 +198,31 @@ export function unpack(p: Packed): BuiltGuitar {
   const small = Object.values(shared) as THREE.Material[];
   const { top, bottom, hang, halfWidth, frets, boardEnd } = p;
   let sharp: Picture[] | null = null;
+  const { face } = p;
+  const dents: Dent[] = [];
+  /** the front, with the damage on it. only exists once there is some */
+  let beat: HTMLCanvasElement | null = null;
+  const redo = () => {
+    if (!face) return;
+    const clean = (sharp ?? p.art)[face.art];
+    beat = null;
+    if (!dents.length) return hangPicture(art[face.art], clean);
+    beat = blank();
+    beat.width = clean.width;
+    beat.height = clean.height;
+    const g = beat.getContext("2d")!;
+    if (!isBitmap(clean)) g.drawImage(clean, 0, 0);
+    else {
+      g.setTransform(1, 0, 0, -1, 0, clean.height);
+      g.drawImage(clean, 0, 0);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    dents.forEach((d) => drawDent(beat!, face.box, face.wood, d));
+    hangPicture(art[face.art], beat);
+  };
 
   return {
-    model, top, bottom, hang, halfWidth, frets, boardEnd, uAmp, uTime,
+    model, top, bottom, hang, halfWidth, frets, boardEnd, uAmp, uTime, face, outline: p.outline,
     far: p.far && group(p.far),
     anchors: Object.fromEntries(Object.entries(p.anchors).map(([k, v]) => [k, vec(v)])),
     strings: p.strings.map((s) => ({ saddle: vec(s.saddle), nut: vec(s.nut) })),
@@ -204,6 +238,20 @@ export function unpack(p: Packed): BuiltGuitar {
       if (next === sharp) return;
       sharp = next;
       art.forEach((t, i) => hangPicture(t, (next ?? p.art)[i]));
+      if (dents.length) redo();
+    },
+    dent: (d) => {
+      if (!face) return;
+      dents.push(d);
+      if (dents.length > 40) dents.shift();
+      if (!beat) return redo();
+      drawDent(beat, face.box, face.wood, d);
+      art[face.art].needsUpdate = true;
+    },
+    mend: () => {
+      if (!dents.length) return;
+      dents.length = 0;
+      redo();
     },
     dispose: () => owned.forEach((o) => o.dispose()),
   };
