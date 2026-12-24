@@ -2,7 +2,7 @@
 
    a bar is one token per step, with spaces between:
      .            nothing
-     x            a palm muted chug on the low strings
+     x            a palm muted chug, lowest string open
      5            a power chord, that fret on the lowest string
      3/7          tab. third string, seventh fret. 1 is the skinny one
      5/0+4/2      two strings at once
@@ -155,7 +155,7 @@ export const SONGS: Record<string, Song> = {
   // a western, because texas
   baritone: {
     bpm: 126, beat: 4, tone: "clean",
-    chords: { G: "5/3+4/2+3/0+2/1", D: "4/5+3/4+2/3+1/3", A: "5/5+4/4+3/2+2/3", "F#": "5/2+4/1+3/4+1/2" },
+    chords: { G: "5/3+4/2+3/0+2/1", D: "4/5+3/4+2/3+1/3", A: "5/5+4/4+3/2+2/3", "F#": "5/2+4/4+3/4+2/4" },
     parts: {
       ride: {
         guitar: ["6/0 . . . 6/3 . 6/5 . 5/2 . . . . . 6/5 .", "6/3 . . . 6/2 . 6/3 . 6/0 . . . . . . .", "6/0 . . . 6/3 . 6/5 . 5/2 . . . 5/5 . 5/3 .", "5/2 . . . . . 6/5 . 5/2 . . . . . . ."],
@@ -196,16 +196,16 @@ export const SONGS: Record<string, Song> = {
 
   // it came out of a hurricane. thrash
   silvertone: {
-    bpm: 184, beat: 4, tone: "dirty",
+    bpm: 172, beat: 4, tone: "dirty",
     parts: {
       storm: { guitar: ["x.xxx.xx1.xxx.3.", "x.xxx.xx1.0.3.1.", "x.xxx.xx1.xxx.3.", "x.xxx.xx6.5.3.1."], bass: Array(4).fill(pump(8, 0)), drums: "thrash" },
       surge: { guitar: ["5.5.3.3.1.1.0.0.", "5.5.3.3.1.1.3.3.", "5.5.3.3.1.1.0.0.", "8.8.7.7.5.5.3.1."], bass: Array(4).fill("5 5 3 3 1 1 0 0"), drums: "double" },
       solo: {
         guitar: [
-          "1/12 1/13 1/15 1/13 1/12 2/15 2/13 2/15 1/12 1/13 1/15 1/13 1/12 2/15 2/13 2/12",
-          "3/14 3/16 2/13 2/15 1/12 2/15 2/13 3/16 3/14 3/16 2/13 2/15 1/12 1/13 1/15 1/17",
-          "1/20 . 1/19 . 1/17 1/19 1/17 1/15 1/13 . 1/15 . 1/13 1/12 2/15 2/13",
-          "1/12 2/15 2/13 1/12 2/15 2/13 1/13 1/12 2/15 1/15 1/13 1/12 1/17 1/15 1/19 .",
+          "1/12 . 1/13 . 1/15 . 1/13 . 1/12 . 2/15 . 2/13 . 2/15 .",
+          "1/12 1/13 1/12 . 2/15 . 2/13 . 3/16 . 3/14 . 2/13 . 2/15 .",
+          "1/20 . 1/19 . 1/17 . 1/19 . 1/17 . 1/15 . 1/17 . 1/15 .",
+          "1/13 1/15 1/13 . 1/12 . 2/15 . 2/13 . 2/15 . 1/12 . . .",
         ],
         bass: [pump(8, 0), pump(8, 5), pump(8, 1), pump(8, 0)], drums: "double",
       },
@@ -304,7 +304,7 @@ export const SONGS: Record<string, Song> = {
     bpm: 132, beat: 3, tone: "dirty",
     parts: {
       lick: {
-        guitar: ["3/7 . 2/5 2/8 . 2/5 3/7 . 3/5 4/7 . .", "1/5 . 1/8 1/5 . 2/8 1/5 . 2/8 2/5 . 3/7", "1/8 . 1/5 2/8 . 1/5 1/8 . 1/5 1/10 . 1/8", "1/5 . . 2/8 . 2/5 3/7 . 3/5 4/7 . ."],
+        guitar: ["3/7 . 2/5 2/8 . 2/5 3/7 . 3/5 4/7 . .", "1/5 . 1/8 1/5 . 2/8 1/5 . 2/8 2/5 . 3/7", "1/8 . 1/5 2/8 . 1/5 1/8 . 1/5 1/8 . 1/5", "1/5 . . 2/8 . 2/5 3/7 . 3/5 4/7 . ."],
         bass: ["5 9 12 14", "5 9 12 14", "10 14 17 14", "5 9 12 7"], drums: "shuffle",
       },
       twelve: {
@@ -368,7 +368,7 @@ function read(token: string, song: Song, strings: number): Hit[] {
   const muted = token.endsWith("!") || token === "x";
   const top = token.endsWith("^");
   const name = token.replace(/[!^]$/, "");
-  if (name === "x") return [{ string: strings, fret: 0, muted }, { string: strings - 1, fret: 2, muted }];
+  if (name === "x") return [{ string: strings, fret: 0, muted }];
   if (/^\d+$/.test(name)) return [0, 2, 2].map((up, i) => ({ string: strings - i, fret: Number(name) + up, muted }));
   const hits = (song.chords?.[name] ?? name).split("+").map((n) => {
     const [string, fret] = n.split("/").map(Number);
