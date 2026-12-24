@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Outlet, useLoaderData, useNavigate, useParams } from "react-router";
+import { FpsMeter } from "~/components/FpsMeter";
 import type { Route } from "./+types/guitars";
 import type { GuitarSpec } from "~/guitars/build";
 import type { GuitarWall } from "~/guitars/scene";
@@ -72,6 +73,9 @@ export default function Guitars() {
   const [dirty, setDirty] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [spec, setSpec] = useState<GuitarSpec | null>(null);
+
+  const [fps, setFps] = useState(false);
+  useEffect(() => setFps(new URLSearchParams(window.location.search).has("fps")), []);
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const intro = useRef<HTMLDivElement>(null);
@@ -248,6 +252,7 @@ export default function Guitars() {
 
   return (
     <>
+      {fps && look3d && <FpsMeter wall={wall} onClose={() => setFps(false)} />}
       {/* the color goes on the outside too, so it still fills the column once the header scrolls away */}
       <div className={`relative transition-colors duration-500 ${picked && status !== "flat" ? `lg:grid lg:grid-cols-[58%_42%] ${backdrop.bg}` : ""}`}>
         <div

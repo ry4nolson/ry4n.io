@@ -76,6 +76,9 @@ interface Hung {
 
 export interface StageInsets { top: number; right: number; bottom: number; left: number }
 
+/** what the fps meter reads */
+export interface Pulse { fps: number; worst: number; js: number; ratio: number; mirror: boolean; glow: boolean; calls: number; triangles: number; gpu: string }
+
 export interface WallEvents {
   onHover?: (slug: string | null) => void;
   onPick?: (slug: string) => void;
@@ -134,6 +137,7 @@ export class GuitarWall {
   private touched = 0;
   private onScreen = true;
   private pace = { frames: 0, sum: 0, before: 0, ratio: 2, mirror: true, glow: true, done: false };
+  private meter = { on: false, gaps: [] as number[], js: 0, gpu: "" };
   private hovered: string | null = null;
   private selected: string | null = null;
   private visible: string[];
@@ -192,6 +196,8 @@ export class GuitarWall {
     this.world.add(this.room.group, this.gig.group);
     this.scene.add(this.gig.crowd);
     this.renderer.autoClear = false;
+    // one frame is a few passes. count them together
+    this.renderer.info.autoReset = false;
     this.ppi = small ? 24 : 34;
     this.visible = slugs.filter((s) => SPECS[s]);
     this.queue = [...this.visible];
@@ -359,6 +365,29 @@ export class GuitarWall {
     const viewW = (VIEW_H * this.w) / this.h;
     const { left: l, right: r } = this.insets;
     return { middle: (((l - r) / 2) * VIEW_H) / this.h, wide: viewW * (1 - (l + r) / this.w) };
+  }
+
+  /** keeps it drawing nonstop, so there's always something to measure */
+  measure(on: boolean) {
+    this.meter.on = on;
+    this.meter.gaps = [];
+    if (on && !this.meter.gpu) {
+      const gl = this.renderer.getContext();
+      const names = gl.getExtension("WEBGL_debug_renderer_info");
+      this.meter.gpu = String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    }
+    this.wake();
+  }
+
+  /** the last second or so. null if it isn't drawing */
+  pulse(): Pulse | null {
+    const { gaps, js, gpu } = this.meter;
+    if (!this.raf || !gaps.length) return null;
+    const { calls, triangles } = this.renderer.info.render;
+    return {
+      fps: (gaps.length * 1000) / gaps.reduce((a, b) => a + b, 0), worst: Math.max(...gaps), js,
+      ratio: this.renderer.getPixelRatio(), mirror: this.pace.mirror, glow: this.pace.glow, calls, triangles, gpu,
+    };
   }
 
   /** for the + and - buttons */
@@ -644,6 +673,12 @@ export class GuitarWall {
   private frame = (now: number) => {
     this.raf = 0;
     if (this.dead) return;
+    const { meter } = this;
+    const began = performance.now();
+    if (meter.on && now - this.last > 1) {
+      meter.gaps.push(now - this.last);
+      while (meter.gaps.length > 1 && meter.gaps.reduce((a, b) => a + b, 0) > 1000) meter.gaps.shift();
+    }
     // build one per frame so the page never locks up
     if (this.queue.length) {
       this.hang(this.queue.shift()!);
@@ -657,7 +692,7 @@ export class GuitarWall {
     const dt = Math.min(Math.max(0, now - this.last) / 1000, 0.05);
     this.last = now;
     this.clock += dt;
-    let busy = this.queue.length > 0 || this.room.sparks.alive;
+    let busy = meter.on || this.queue.length > 0 || this.room.sparks.alive;
     if (!this.still && this.selected && now - this.touched < BORED * 1000) busy = true;
     this.energy = this.energy < 0.004 ? 0 : this.energy * Math.exp(-dt * 2);
     if (this.energy || this.playing) busy = true;
@@ -698,6 +733,7 @@ export class GuitarWall {
       cur.built.uTime.value = this.clock % 60;
     }
     this.draw(dt);
+    meter.js += (performance.now() - began - meter.js) * 0.1;
     if (busy) this.raf = requestAnimationFrame(this.frame);
   };
 
@@ -815,6 +851,7 @@ export class GuitarWall {
 
     this.lens();
     const { renderer } = this;
+    renderer.info.reset();
     renderer.clear();
     if (selected && this.pace.mirror && this.floor.x > -45) {
       // the reflection. everything drawn again upside down, and then the floor goes over it.
