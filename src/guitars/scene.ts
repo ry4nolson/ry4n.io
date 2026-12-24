@@ -117,6 +117,8 @@ export class GuitarWall {
   private h = 1;
   private ppi: number;
   private raf = 0;
+  private inFrame = false;
+  private again = false;
   private last = 0;
   private clock = 0;
   private dead = false;
@@ -154,7 +156,7 @@ export class GuitarWall {
   private touched = 0;
   private onScreen = true;
   /** step is where it is in STEPS, one for the wall and one for a show. skip throws out the first few frames after a change */
-  private pace = { frames: 0, sum: 0, skip: 10, step: [0, 0], done: [false, false] };
+  private pace = { frames: 0, sum: 0, skip: 30, step: [0, 0], done: [false, false] };
   private shadow = { was: 0, late: true, odd: false };
   private meter = { on: false, gaps: [] as number[], js: 0, gpu: "" };
   private hovered: string | null = null;
@@ -643,6 +645,11 @@ export class GuitarWall {
   /* ---------- drawing ---------- */
 
   private wake() {
+    // in the middle of one already. asking twice would leave two loops running, and they never go away
+    if (this.inFrame) {
+      this.again = true;
+      return;
+    }
     if (this.raf || this.dead || !this.onScreen || document.hidden) return;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.frame);
@@ -735,9 +742,11 @@ export class GuitarWall {
   private frame = (now: number) => {
     this.raf = 0;
     if (this.dead) return;
+    this.inFrame = true;
+    this.again = false;
     const { meter } = this;
     const began = performance.now();
-    if (meter.on && now - this.last > 1) {
+    if (meter.on) {
       meter.gaps.push(now - this.last);
       while (meter.gaps.length > 1 && meter.gaps.reduce((a, b) => a + b, 0) > 1000) meter.gaps.shift();
     }
@@ -796,7 +805,8 @@ export class GuitarWall {
     }
     this.draw(dt);
     meter.js += (performance.now() - began - meter.js) * 0.1;
-    if (busy || this.shadow.late) this.raf = requestAnimationFrame(this.frame);
+    this.inFrame = false;
+    if ((busy || this.again || this.shadow.late) && !this.raf && !this.dead) this.raf = requestAnimationFrame(this.frame);
   };
 
   /** a spot on the curved wall. s is how far along it, out is how far off it */
