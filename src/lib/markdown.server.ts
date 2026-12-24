@@ -22,6 +22,11 @@ export function renderMarkdown(markdown: string): string {
   throw new Error("Unexpected async markdown rendering");
 }
 
+/** one line, no wrapping <p>. for headings */
+export function renderInline(markdown: string): string {
+  return marked.parseInline(markdown, { async: false });
+}
+
 export function parseMarkdownFile(raw: string) {
   const { data, content } = matter(raw);
   return { data: data as Record<string, unknown>, content: content.trim() };

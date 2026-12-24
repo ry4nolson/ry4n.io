@@ -1,49 +1,47 @@
-import { seo, ogKey } from "~/lib/seo";
+import { seo, ogKey, pageSeo } from "~/lib/seo";
 import { Fragment } from "react";
 import { Link, useLoaderData } from "react-router";
 import type { Route } from "./+types/home";
 import { Mosaic, type MosaicItem } from "~/components/Mosaic";
 import { formatDate } from "~/components/PostList";
 import { listPosts } from "~/lib/posts.server";
-import { activeProjects } from "~/lib/projects";
+import { parseSentence } from "~/lib/content.server";
+import { getPage } from "~/lib/pages.server";
+import { listActiveProjects } from "~/lib/projects.server";
 import { isTag, tagInfo } from "~/lib/tags";
 
 export function loader({ request }: Route.LoaderArgs) {
   const t = new URL(request.url).searchParams.get("t");
   const tag = isTag(t) ? t : null;
-  return { tag, posts: listPosts(tag ?? undefined) };
+  const { title, cardTitle, description, body, data } = getPage("home");
+  return {
+    tag,
+    page: { title, cardTitle, description },
+    sentence: parseSentence(body),
+    aside: data.aside ? String(data.aside) : "",
+    hint: data.hint ? String(data.hint) : "",
+    posts: listPosts(tag ?? undefined),
+    projects: !tag || tag === "code" ? listActiveProjects() : [],
+  };
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  const tag = loaderData?.tag;
+  if (!loaderData) return [];
+  const { tag, page } = loaderData;
+  if (!tag) return pageSeo(page, ogKey.home);
   return seo({
-    title: tag ? `${tag} · Ryan Olson` : "Ryan Olson · ry4nolson",
-    cardTitle: tag ? `Ryan Olson: ${tag}` : "Ryan Olson",
-    description:
-      "Ryan Olson builds guitars, cooks, keeps goldfish, prints things, lasers stuff, spins records, and writes software.",
-    image: tag ? ogKey.tag(tag) : ogKey.home,
+    title: `${tag} · Ryan Olson`,
+    cardTitle: `Ryan Olson: ${tag}`,
+    description: page.description,
+    image: ogKey.tag(tag),
   });
 }
 
-// the sentence. tagged chunks are filters.
-const SENTENCE: ({ text: string; tag?: string; style?: "outline" | "box" } | string)[] = [
-  "ryan builds ",
-  { text: "guitars,", tag: "guitars" },
-  " ",
-  { text: "cooks stuff,", tag: "kitchen" },
-  " keeps ",
-  { text: "goldfish,", tag: "pond" },
-  " ",
-  { text: "prints things,", tag: "printing" },
-  " ",
-  { text: "lasers stuff,", tag: "workshop", style: "outline" },
-  " spins ",
-  { text: "records", tag: "records" },
-  " & writes ",
-  { text: "software.", tag: "code", style: "box" },
-];
+// the sentence is in content/pages/home.md. these two filter words get their own look, the rest are orange.
+const WORD_STYLE: Record<string, "outline" | "box"> = { workshop: "outline", code: "box" };
 
-function Word({ text, tag, style, active }: { text: string; tag: string; style?: "outline" | "box"; active: string | null }) {
+function Word({ text, tag, active }: { text: string; tag: string; active: string | null }) {
+  const style = WORD_STYLE[tag];
   const on = active === tag;
   const dim = active && !on;
   let cls = "text-o";
@@ -66,7 +64,7 @@ function Word({ text, tag, style, active }: { text: string; tag: string; style?:
 }
 
 export default function Home() {
-  const { tag, posts } = useLoaderData<typeof loader>();
+  const { tag, sentence, aside, hint, posts, projects } = useLoaderData<typeof loader>();
 
   const postItems: MosaicItem[] = posts.map((p) => ({
     key: `post-${p.slug}`,
@@ -78,17 +76,14 @@ export default function Home() {
     image: p.image,
   }));
 
-  const projectItems: MosaicItem[] =
-    !tag || tag === "code"
-      ? activeProjects.map((p) => ({
-          key: `project-${p.slug}`,
-          href: `/projects/${p.slug}`,
-          tag: "code",
-          kicker: `code · ${p.platforms.length > 2 ? "everywhere" : p.platforms.join(" / ").toLowerCase()}`,
-          title: p.title,
-          blurb: p.tagline,
-        }))
-      : [];
+  const projectItems: MosaicItem[] = projects.map((p) => ({
+    key: `project-${p.slug}`,
+    href: `/projects/${p.slug}`,
+    tag: "code",
+    kicker: `code · ${p.platforms.length > 2 ? "everywhere" : p.platforms.join(" / ").toLowerCase()}${p.draft ? " · draft" : ""}`,
+    title: p.title,
+    blurb: p.tagline,
+  }));
 
   // weave projects in between posts so code doesn't hog the top
   const items: MosaicItem[] = [];
@@ -102,15 +97,15 @@ export default function Home() {
     <>
       <section className="mx-auto max-w-[1280px] px-5 pb-10 pt-4 sm:px-10">
         <h1 className="wall text-[52px] sm:text-[76px] lg:text-[92px]">
-          {SENTENCE.map((part, i) =>
-            typeof part === "string" ? (
-              <Fragment key={i}>{part}</Fragment>
+          {sentence.map((part, i) =>
+            part.tag ? (
+              <Word key={i} text={part.text} tag={part.tag} active={tag} />
             ) : (
-              <Word key={i} text={part.text} tag={part.tag!} style={part.style} active={tag} />
+              <Fragment key={i}>{part.text}</Fragment>
             )
           )}{" "}
           <span className="align-top text-[22px] font-medium tracking-tight sm:text-[34px]">
-            since 2010, with claude now.
+            {aside}
           </span>
         </h1>
         <p className="mt-8 font-mono text-xs text-ink/60">
@@ -122,7 +117,7 @@ export default function Home() {
               </Link>
             </>
           ) : (
-            <>↑ the orange words are filters. click one.</>
+            hint
           )}
         </p>
       </section>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Screenshot } from "~/lib/projects";
+import type { Screenshot } from "~/lib/content.server";
 
 export function ScreenshotGallery({ shots, title }: { shots: Screenshot[]; title: string }) {
   const [open, setOpen] = useState(false);

@@ -1,28 +1,27 @@
-import { seo, ogKey } from "~/lib/seo";
-import { Link } from "react-router";
-import { activeProjects, deprecatedProjects } from "~/lib/projects";
+import { ogKey, pageSeo } from "~/lib/seo";
+import { Link, useLoaderData } from "react-router";
+import type { Route } from "./+types/projects";
+import { getPage } from "~/lib/pages.server";
+import { listProjects } from "~/lib/projects.server";
 
-export function meta() {
-  return seo({
-    title: "Code · Ryan Olson",
-    cardTitle: "Code",
-    description: "Software I've built: Clumsy, knURLink, Guitloft, The Annex, dutiHEHE, boomont, and one I've retired.",
-    image: ogKey.projects,
-  });
+export function loader() {
+  const { title, cardTitle, description, headingHtml, html } = getPage("code");
+  return { title, cardTitle, description, headingHtml, html, projects: listProjects() };
+}
+
+export function meta({ loaderData }: Route.MetaArgs) {
+  return loaderData ? pageSeo(loaderData, ogKey.projects) : [];
 }
 
 export default function Projects() {
+  const { headingHtml, html, projects } = useLoaderData<typeof loader>();
   return (
     <div className="mx-auto max-w-[1280px] px-5 pt-4 sm:px-10">
-      <h1 className="wall text-6xl sm:text-[92px]">
-        the <span className="text-o">code</span> shelf.
-      </h1>
-      <p className="mt-6 max-w-2xl text-lg text-ink/75">
-        Apps and tools I've shipped. Mostly free, mostly open source, mostly for the Mac.
-      </p>
+      <h1 className="wall text-6xl sm:text-[92px]" dangerouslySetInnerHTML={{ __html: headingHtml }} />
+      <div className="copy mt-6 max-w-2xl space-y-4 text-lg text-ink/75" dangerouslySetInnerHTML={{ __html: html }} />
 
       <ul className="mt-12 border-t border-ink/15">
-        {[...activeProjects, ...deprecatedProjects].map((p) => {
+        {projects.map((p) => {
           const dead = p.status === "deprecated";
           return (
             <li key={p.slug} className="border-b border-ink/15">
@@ -33,6 +32,7 @@ export default function Projects() {
                   }`}
                 >
                   {p.title}
+                  {p.draft && <span className="kicker ml-2 align-middle text-o-dark">draft</span>}
                 </span>
                 <span className={dead ? "text-ink/50" : "text-ink/80"}>{p.tagline}</span>
                 <span className="kicker text-o-dark">{dead ? "retired" : p.platforms.join(" / ")}</span>

@@ -8,7 +8,7 @@ Personal portfolio for **Ryan Olson**. Built with React 19, React Router v7 (SSR
 - **Tailwind CSS** for styling
 - **Vite** with `@react-router/dev/vite`
 - **Netlify** hosting via `@netlify/vite-plugin-react-router`
-- **Markdown** for blog posts in `content/posts/*.md` and project changelogs in `content/changelogs/*.md` (bundled at build time with `import.meta.glob`, parsed with gray-matter + marked)
+- **Markdown** for everything you read on the site: posts in `content/posts/`, projects in `content/projects/`, page copy in `content/pages/`, project changelogs in `content/changelogs/` (bundled at build time with `import.meta.glob`, parsed with gray-matter + marked)
 - **TypeScript** throughout
 
 ## Structure
@@ -16,8 +16,8 @@ Personal portfolio for **Ryan Olson**. Built with React 19, React Router v7 (SSR
 - **Home** (`/`): a type-wall sentence where each orange word is a filter (`/?t=guitars`, `/?t=kitchen`, ...), over a mosaic of posts and projects
 - **Tags**: guitars, kitchen, pond, workshop, records, code. Defined in `src/lib/tags.ts`
 - **Posts** (`/blog`, `/blog/:slug`, `/rss.xml`): markdown in `content/posts/`, with optional recipe cards
-- **Code** (`/projects/:slug`, optional `/projects/:slug/changelog`): project data in `src/lib/projects.ts`
-- **About**
+- **Code** (`/projects/:slug`, optional `/projects/:slug/changelog`): markdown in `content/projects/`
+- **About** (`/about`), the home sentence, page intros, footer and 404: markdown in `content/pages/`
 
 ## Writing a post
 
@@ -25,7 +25,11 @@ Add `content/posts/<slug>.md`. Frontmatter and options are in `content/posts/REA
 
 ## Adding a project
 
-Add an entry to `src/lib/projects.ts`. Set `status: "deprecated"` with a `statusNote` to retire it. For a changelog, add `content/changelogs/<slug>.md`.
+Add `content/projects/<slug>.md`. The fields are in `content/projects/README.md`. Set `status: deprecated` with a `statusNote` to retire it. For a changelog, add `content/changelogs/<slug>.md`.
+
+## Editing the other pages
+
+Everything else is in `content/pages/`, listed in `content/pages/README.md`. A typo in the top part of any file fails the build and names the file, so the live site stays as it was.
 
 ## Run locally
 

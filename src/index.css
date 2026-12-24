@@ -25,6 +25,41 @@
     /* the big type-wall headline */
     @apply font-extrabold leading-[0.88] tracking-[-0.04em];
   }
+  /* **bold** in a heading is the orange part */
+  .wall strong {
+    @apply text-o;
+    font-weight: inherit;
+  }
+  /* markdown inside a designed box: takes the box's size and color */
+  .copy a {
+    @apply font-semibold underline underline-offset-4 hover:no-underline;
+  }
+  .copy ul {
+    @apply list-disc space-y-2 pl-6;
+  }
+  .copy ol {
+    @apply list-decimal space-y-2 pl-6;
+  }
+  .copy h3 {
+    @apply text-2xl font-extrabold tracking-tight;
+  }
+  .copy code {
+    @apply font-mono text-[0.82em];
+  }
+  .copy-mono-links a {
+    @apply font-mono text-sm font-normal text-o-dark underline-offset-2;
+  }
+  .copy-plus ul {
+    @apply list-none space-y-3 pl-0;
+  }
+  .copy-plus li {
+    @apply relative pl-[1.4rem];
+  }
+  .copy-plus li::before {
+    @apply absolute left-0 text-o;
+    content: "+";
+    content: "+" / "";
+  }
   .btn {
     @apply inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 font-mono text-sm font-bold text-cream transition hover:bg-o hover:text-ink;
   }

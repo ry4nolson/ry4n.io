@@ -1,4 +1,5 @@
 import { listPosts } from "~/lib/posts.server";
+import { getPage } from "~/lib/pages.server";
 import { SITE_URL as SITE } from "~/lib/site";
 
 function escape(s: string): string {
@@ -28,7 +29,7 @@ export function loader() {
   <channel>
     <title>Ryan Olson</title>
     <link>${SITE}/blog</link>
-    <description>Notes on building software and shipping side projects.</description>
+    <description>${escape(String(getPage("writing").data.rssDescription ?? getPage("writing").description))}</description>
     <language>en-us</language>
 ${items}
   </channel>
