@@ -249,7 +249,7 @@ export class Gig {
   }
 
   update(o: {
-    on: number; time: number; beat: number; thump: number; fire: number; lights: boolean; energy: number; floor: number; middle: number; wide: number; size: number;
+    on: number; time: number; beat: number; thump: number; fire: number; lights: boolean; calm: boolean; energy: number; floor: number; middle: number; wide: number; size: number;
     place: (s: number, y: number, to: THREE.Object3D) => void;
   }) {
     this.group.visible = this.crowd.visible = o.on > 0.01;
@@ -257,7 +257,7 @@ export class Gig {
     this.stacks.set(o.on, o.floor, o.size, o.middle, o.place);
     const l = this.lasers.material.uniforms;
     l.uTime.value = o.time;
-    l.uPower.value = o.lights ? Math.max(0, o.on - 0.4) * (0.55 + o.thump * 0.9) : 0;
+    l.uPower.value = o.lights ? Math.max(0, o.on - 0.4) * (0.55 + o.thump * 0.9) * (o.calm ? 0.35 : 1) : 0;
     l.uAt.value.set(o.middle, 30, -13);
     l.uWide.value = o.wide * 0.5;
     l.uSpread.value = 0.85 + o.energy * 0.5;
@@ -273,7 +273,7 @@ export class Gig {
     s.uAt.value.set(o.middle, o.floor, -7);
     const c = this.crowd.material.uniforms;
     c.uBeat.value = o.beat;
-    c.uHype.value = o.lights ? 0.5 + o.energy * 0.6 : 0;
+    c.uHype.value = o.lights ? (0.5 + o.energy * 0.6) * (o.calm ? 0.35 : 1) : 0;
     c.uLit.value = Math.min(1, o.thump * 0.7 + o.fire);
   }
 

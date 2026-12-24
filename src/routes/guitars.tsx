@@ -3,6 +3,7 @@ import { Link, Outlet, useLoaderData, useNavigate, useParams } from "react-route
 import type { Route } from "./+types/guitars";
 import type { GuitarSpec } from "~/guitars/build";
 import type { GuitarWall } from "~/guitars/scene";
+import type { SONGS } from "~/guitars/song";
 import type { GuitarSound } from "~/guitars/sound";
 import { listGuitars, type Backdrop } from "~/lib/guitars.server";
 import { getPage } from "~/lib/pages.server";
@@ -76,7 +77,7 @@ export default function Guitars() {
   const intro = useRef<HTMLDivElement>(null);
   const wall = useRef<GuitarWall | null>(null);
   const sound = useRef<GuitarSound | null>(null);
-  const kit = useRef<{ specs: Record<string, GuitarSpec>; Sound: typeof GuitarSound; bpm: number } | null>(null);
+  const kit = useRef<{ specs: Record<string, GuitarSpec>; Sound: typeof GuitarSound; songs: typeof SONGS } | null>(null);
   const go = useRef(navigate);
   go.current = navigate;
 
@@ -94,9 +95,9 @@ export default function Guitars() {
   useEffect(() => {
     let gone = false;
     Promise.all([import("~/guitars/scene"), import("~/guitars/specs"), import("~/guitars/sound"), import("~/guitars/song")])
-      .then(([{ GuitarWall }, { SPECS }, { GuitarSound }, { BPM }]) => {
+      .then(([{ GuitarWall }, { SPECS }, { GuitarSound }, { SONGS }]) => {
         if (gone || !canvas.current) return;
-        kit.current = { specs: SPECS, Sound: GuitarSound, bpm: BPM };
+        kit.current = { specs: SPECS, Sound: GuitarSound, songs: SONGS };
         const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         wall.current = new GuitarWall(
           canvas.current,
@@ -190,7 +191,8 @@ export default function Guitars() {
   };
 
   const play = () => {
-    if (!kit.current || !slug || !spec?.tuning) return;
+    const song = slug && kit.current?.songs[slug];
+    if (!kit.current || !song || !spec?.tuning) return;
     if (playing) {
       sound.current?.stop();
       wall.current?.setShow(false);
@@ -202,16 +204,19 @@ export default function Guitars() {
     setPart(null);
     setApart(false);
     setPlaying(true);
-    wall.current?.setShow(true, kit.current.bpm);
+    wall.current?.setShow(true, song.bpm, song.calm);
     void sound.current.play(
+      slug,
       spec.voice ?? "electric",
       spec.tuning,
       (step, n) => {
         const w = wall.current;
-        if (step.crash) w?.hit("crash", n);
-        if (step.snare) w?.hit("snare", n);
-        else if (step.kick) w?.hit("kick", n);
-        step.hits.forEach((h) => w?.ring(h.string < 0 ? high + h.string : h.string, h.muted ? 0.4 : 0.9));
+        const beat = n / song.beat;
+        if (step.cut) w?.cut();
+        if (step.crash) w?.hit("crash", beat);
+        if (step.snare && step.snare !== "g") w?.hit("snare", beat);
+        else if (step.kick) w?.hit("kick", beat);
+        step.hits.forEach((h) => w?.ring(high - h.string, h.muted ? 0.4 : 0.9));
       },
       () => {
         setPlaying(false);
@@ -312,7 +317,7 @@ export default function Guitars() {
                   </button>
                 )}
                 {spec?.tuning && <button type="button" className={tool} onClick={strum}>strum it</button>}
-                {spec?.tuning && (
+                {spec?.tuning && slug && kit.current?.songs[slug] && (
                   <button type="button" className={`${tool} !bg-o !text-ink ring-1 ring-ink/25 hover:!bg-o-light`} aria-pressed={playing} onClick={play}>
                     {playing ? "stop the show" : "play a show"}
                   </button>

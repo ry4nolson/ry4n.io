@@ -123,6 +123,10 @@ export class GuitarWall {
   private shot = { turn: new Spring(0, 5, 3.6), near: new Spring(0, 5, 3.6), low: new Spring(0, 5, 3.6) };
   private beat = 0;
   private bpm = 120;
+  /** slow songs keep the lasers low */
+  private calm = false;
+  private shots = 1;
+  private lastHit = -1;
   private thump = 0;
   private fire = 0;
   private energy = 0;
@@ -293,12 +297,14 @@ export class GuitarWall {
   }
 
   /** lights out, everything comes down from the ceiling */
-  setShow(on: boolean, bpm = 120) {
+  setShow(on: boolean, bpm = 120, calm = false) {
     if (on === this.playing) return;
     this.playing = on;
     this.bpm = bpm;
+    this.calm = calm;
     this.beat = 0;
     this.stage.target = on ? 1 : 0;
+    this.shots = 1;
     this.look(on && !this.still ? 1 : 0);
     if (on) {
       // more to draw now, so check again
@@ -325,20 +331,27 @@ export class GuitarWall {
     this.shot.low.target = s.low;
   }
 
-  /** the drummer. n counts sixteenths */
-  hit(kind: "kick" | "snare" | "crash", n: number) {
+  /** the camera goes somewhere else */
+  cut() {
+    if (!this.still && this.playing) this.look(++this.shots);
+  }
+
+  /** the drummer */
+  hit(kind: "kick" | "snare" | "crash", beat: number) {
     if (this.still || !this.playing) return;
-    this.beat = n / 4;
-    this.thump = Math.max(this.thump, kind === "kick" ? 0.6 : kind === "snare" ? 0.8 : 1);
+    this.beat = beat;
+    // fast songs would strobe. never more than a couple of flashes a second
+    const soon = this.clock - this.lastHit < 0.36;
+    if (!soon) this.lastHit = this.clock;
+    if (!soon) this.thump = Math.max(this.thump, (kind === "kick" ? 0.6 : kind === "snare" ? 0.8 : 1) * (this.calm ? 0.5 : 1));
     const g = this.current();
-    if (g) g.swing.v += kind === "snare" ? 0.5 : kind === "kick" ? -0.22 : 0;
+    if (g && !soon) g.swing.v += kind === "snare" ? 0.5 : kind === "kick" ? -0.22 : 0;
     if (kind === "crash") {
       this.fire = 1;
       const spot = this.gigSize();
       for (const s of [-1.5, -0.5, 0.5, 1.5]) this.room.sparks.burst(new THREE.Vector3(spot.middle + s * spot.wide * 0.29, this.floor.x + 3, -5), 22, 1.9);
       this.room.ripple(spot.middle, 0, 1);
     }
-    if (n % 32 === 0 && n) this.look(Math.floor(n / 32) + 1);
     this.poke();
   }
 
@@ -358,7 +371,7 @@ export class GuitarWall {
   ring(string: number, velocity = 1) {
     this.amps[string] = 0.09 * velocity;
     const loud = this.dirty || this.playing;
-    this.energy = Math.min(1, this.energy + (this.playing ? 0.12 : loud ? 0.55 : 0.3) * velocity);
+    this.energy = Math.min(1, this.energy + (this.playing ? 0.08 : loud ? 0.55 : 0.3) * velocity);
     const g = this.current();
     const line = g?.built.strings[string];
     if (g && line && !this.still) {
@@ -784,7 +797,7 @@ export class GuitarWall {
     const lift = this.radius + 1.3;
     this.gig.air(true);
     this.gig.update({
-      on, time: this.clock, beat: this.beat, thump: this.thump, fire: this.fire, lights: !this.still, energy, floor: this.floor.x, middle, wide,
+      on, time: this.clock, beat: this.beat, thump: this.thump, fire: this.fire, lights: !this.still, calm: this.calm, energy, floor: this.floor.x, middle, wide,
       size,
       place: (s, y, to) => {
         // same curve as the wall, a few inches in front of it
