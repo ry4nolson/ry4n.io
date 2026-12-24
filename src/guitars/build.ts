@@ -103,6 +103,8 @@ export interface BuiltGuitar {
   /** where fret n lands on a string, as a fraction of the way from the saddle to the nut */
   frets: number;
   boardEnd: number;
+  /** where the hanger grabs it */
+  hang: number;
   uAmp: { value: number[] };
   uTime: { value: number };
   /** 0 is a guitar, 1 is a pile of parts */
@@ -430,11 +432,11 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
   const owned: { dispose: () => void }[] = [];
   const paints: Painted[] = [];
   const anchors: BuiltGuitar["anchors"] = {};
-  const flights: { group: THREE.Group; to: THREE.Vector3 }[] = [];
-  const part = (to: [number, number, number]) => {
+  const flights: { group: THREE.Group; to: THREE.Vector3; spin: number }[] = [];
+  const part = (to: [number, number, number], spin = 0) => {
     const group = new THREE.Group();
     model.add(group);
-    flights.push({ group, to: new THREE.Vector3(...to) });
+    flights.push({ group, to: new THREE.Vector3(...to), spin });
     return group;
   };
   const paint = (finish: Finish, pts: THREE.Vector2[], box: Box, pockets?: [number, number, number, number][]) => {
@@ -553,6 +555,7 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
   /* neck */
   const strings: StringLine[] = [];
   let boardEnd = 0;
+  let headAt = 0;
   const n = spec.tuning?.length ?? 6;
   const neck = spec.neck;
   const uAmp = { value: new Array(8).fill(0) as number[] };
@@ -573,6 +576,7 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
       return scale * left(f) + (t * 2 - 1) * skew;
     };
     const nutY = fretAt(0, 0.5);
+    headAt = nutY + 0.5;
     boardEnd = fretAt(neck.frets, 0.5) - 0.35;
     const widthAt = (y: number) => wide + (spread * 2 + 0.34 - wide) * (1 - y / nutY);
     const slopeAt = (f: number) => (fretAt(f, 1) - fretAt(f, 0)) / widthAt(fretAt(f, 0.5));
@@ -667,13 +671,17 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
       const modern = neck.screws === "ferrules";
       const tray = new Tray();
       if (!modern) tray.add(block(2.0, reach * 2 + 0.56, 0.09, 0.04), spec.hardware, "metal", at(0, mid, z - 0.035));
+      const screws = new Tray();
       for (const x of modern ? [-0.56, 0.56] : [-0.74, 0.74]) for (const y of [-reach, reach]) {
         const lift = modern ? z : z - 0.08;
         if (modern) tray.add(peg(0.27, 0.05, 24), spec.hardware, "metal", at(x, mid + y, lift - 0.01));
-        tray.add(new THREE.SphereGeometry(0.17, 16, 8).scale(1, 1, 0.34), modern ? "#8b8c8f" : spec.hardware, "metal", at(x, mid + y, lift - 0.01));
-        for (const turn of [0, Math.PI / 2]) tray.add(new THREE.BoxGeometry(0.17, 0.035, 0.02), "#111111", "matte", at(x, mid + y, lift - 0.063, turn + 0.4 + x));
+        screws.add(new THREE.CylinderGeometry(0.075, 0.03, 1.5, 8).rotateX(-Math.PI / 2), "#a9aaad", "metal", at(x, mid + y, lift + 0.74));
+        screws.add(new THREE.SphereGeometry(0.17, 16, 8).scale(1, 1, 0.34), modern ? "#8b8c8f" : spec.hardware, "metal", at(x, mid + y, lift - 0.01));
+        for (const turn of [0, Math.PI / 2]) screws.add(new THREE.BoxGeometry(0.17, 0.035, 0.02), "#111111", "matte", at(x, mid + y, lift - 0.063, turn + 0.4 + x));
       }
-      tray.into(part([0, 0, -6]), mats);
+      if (!modern) tray.into(part([0, 0, -6.5]), mats);
+      else tray.into(part([0, 0, -3.5]), mats);
+      screws.into(part([0, 0, -10]), mats);
     }
     anchors.joint = new THREE.Vector3(0, joint, -spec.depth * 0.7);
 
@@ -798,18 +806,22 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
         });
       }
       const geo = stringGeometry(strings, ends, spec.voice === "bass", spec.bridge === "headless" ? 1.2 : 0.5);
+      // they heat up when you hit them
       const mat = new THREE.MeshStandardMaterial({ color: spec.stringColor ?? "#dedbd4", metalness: 0.7, roughness: 0.35 });
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uAmp = uAmp;
         shader.uniforms.uTime = uTime;
         shader.vertexShader = shader.vertexShader
-          .replace("#include <common>", "#include <common>\nattribute float aString;\nattribute float aBow;\nuniform float uAmp[8];\nuniform float uTime;")
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.x += aBow * uAmp[int(aString + 0.5)] * sin(uTime * (150.0 + aString * 23.0));");
+          .replace("#include <common>", "#include <common>\nattribute float aString;\nattribute float aBow;\nvarying float vHot;\nuniform float uAmp[8];\nuniform float uTime;")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.x += aBow * uAmp[int(aString + 0.5)] * sin(uTime * (150.0 + aString * 23.0));\nvHot = uAmp[int(aString + 0.5)] * (0.25 + aBow);");
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", "#include <common>\nvarying float vHot;")
+          .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.42, 0.08) * min(1.6, vHot * 17.0);");
       };
       owned.push(geo, mat);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = "strings";
-      part([0, 0, 5.6]).add(mesh);
+      part([0, 0, 9]).add(mesh);
     }
     anchors.strings = new THREE.Vector3(0, boardEnd * 0.6, SADDLE_Z);
   }
@@ -817,7 +829,7 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
   /* pickups */
   for (const p of spec.pickups ?? []) {
     const tray = new Tray();
-    const group = part([0, 0, p.id === "neck" ? 4.6 : 3.6]);
+    const group = part([0, 0, p.id === "neck" ? 6.4 : 5.2], p.id === "neck" ? 1 : -1);
     addPickup(tray, p, n, spec.hardware);
     tray.into(group, mats);
     anchors[`pickup-${p.id}`] = new THREE.Vector3(0, p.y, 0.4);
@@ -827,7 +839,7 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
   if (spec.bridge) {
     const tray = new Tray();
     addBridge(tray, spec.bridge, spec.bridgeColor ?? spec.hardware, n, strings);
-    tray.into(part([0, -2.5, 2.4]), mats);
+    tray.into(part([0, -2.5, 4], 1), mats);
     anchors.bridge = new THREE.Vector3(0, spec.bridge === "tom" ? -0.8 : -0.4, 0.5);
   }
 
@@ -854,14 +866,17 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
         tray.add(peg(0.17, 0.1, 16), "#060606", "matte", at(c.x, c.y, 0.06));
       }
     }
-    tray.into(part([3, -0.5, 2.6]), mats);
+    tray.into(part([3, -0.5, 4.2], 0.6), mats);
     anchors.controls = mid.divideScalar(spec.controls.length);
   }
 
   return {
-    model, top, bottom, halfWidth, anchors, strings, boardEnd, uAmp, uTime,
+    model, top, bottom, hang: strings.length || neck ? headAt : top, halfWidth, anchors, strings, boardEnd, uAmp, uTime,
     frets: neck?.frets ?? 0,
-    explode: (t) => flights.forEach((f) => f.group.position.copy(f.to).multiplyScalar(t)),
+    explode: (t) => flights.forEach((f) => {
+      f.group.position.copy(f.to).multiplyScalar(t);
+      f.group.rotation.set(f.spin * 0.12 * t, f.spin * 0.3 * t, 0);
+    }),
     detail: (on) => model.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (Object.values(mats).includes(mesh.material as THREE.Material)) mesh.castShadow = mesh.receiveShadow = on;

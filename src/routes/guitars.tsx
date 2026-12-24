@@ -3,6 +3,7 @@ import { Link, Outlet, useLoaderData, useNavigate, useParams } from "react-route
 import type { Route } from "./+types/guitars";
 import type { GuitarSpec } from "~/guitars/build";
 import type { GuitarWall } from "~/guitars/scene";
+import type { SONGS } from "~/guitars/song";
 import type { GuitarSound } from "~/guitars/sound";
 import { listGuitars, type Backdrop } from "~/lib/guitars.server";
 import { getPage } from "~/lib/pages.server";
@@ -32,13 +33,14 @@ export function meta({ loaderData }: Route.MetaArgs) {
 // nothing on the wall changes when you pick one
 export const shouldRevalidate = () => false;
 
-export const BACKDROP: Record<Backdrop, { bg: string; dark: boolean }> = {
-  orange: { bg: "bg-o", dark: false },
-  light: { bg: "bg-o-light", dark: false },
-  pale: { bg: "bg-o-pale", dark: false },
-  dark: { bg: "bg-o-dark", dark: true },
-  black: { bg: "bg-ink", dark: true },
-  cream: { bg: "bg-cream", dark: false },
+/** paint is the same color as bg, for the 3d wall behind it */
+export const BACKDROP: Record<Backdrop, { bg: string; paint: string; dark: boolean }> = {
+  orange: { bg: "bg-o", paint: "#f26a1b", dark: false },
+  light: { bg: "bg-o-light", paint: "#ff9a52", dark: false },
+  pale: { bg: "bg-o-pale", paint: "#ffd2ad", dark: false },
+  dark: { bg: "bg-o-dark", paint: "#c2410c", dark: true },
+  black: { bg: "bg-ink", paint: "#4b423b", dark: true },
+  cream: { bg: "bg-cream", paint: "#fff4ea", dark: false },
 };
 
 export interface StageContext {
@@ -68,13 +70,14 @@ export default function Guitars() {
   const [part, setPart] = useState<string | null>(null);
   const [apart, setApart] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [spec, setSpec] = useState<GuitarSpec | null>(null);
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const intro = useRef<HTMLDivElement>(null);
   const wall = useRef<GuitarWall | null>(null);
   const sound = useRef<GuitarSound | null>(null);
-  const kit = useRef<{ specs: Record<string, GuitarSpec>; Sound: typeof GuitarSound } | null>(null);
+  const kit = useRef<{ specs: Record<string, GuitarSpec>; Sound: typeof GuitarSound; songs: typeof SONGS } | null>(null);
   const go = useRef(navigate);
   go.current = navigate;
 
@@ -91,10 +94,10 @@ export default function Guitars() {
   /* three.js only loads here, and only in the browser */
   useEffect(() => {
     let gone = false;
-    Promise.all([import("~/guitars/scene"), import("~/guitars/specs"), import("~/guitars/sound")])
-      .then(([{ GuitarWall }, { SPECS }, { GuitarSound }]) => {
+    Promise.all([import("~/guitars/scene"), import("~/guitars/specs"), import("~/guitars/sound"), import("~/guitars/song")])
+      .then(([{ GuitarWall }, { SPECS }, { GuitarSound }, { SONGS }]) => {
         if (gone || !canvas.current) return;
-        kit.current = { specs: SPECS, Sound: GuitarSound };
+        kit.current = { specs: SPECS, Sound: GuitarSound, songs: SONGS };
         const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         wall.current = new GuitarWall(
           canvas.current,
@@ -125,20 +128,24 @@ export default function Guitars() {
       wall.current?.show({
         visible,
         selected: slug,
+        backdrop: slug ? BACKDROP[guitars.find((g) => g.slug === slug)!.backdrop].paint : null,
         insets: slug
-          ? { top: 20, right: wide ? w * 0.42 : 0, bottom: 76, left: 0 }
+          ? { top: 20, right: wide ? w * 0.42 : 0, bottom: 92, left: 0 }
           : { top: (intro.current?.offsetHeight ?? 0) + 8, right: 0, bottom: wide ? 64 : 48, left: 0 },
       });
     };
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [status, visible, slug]);
+  }, [status, visible, slug, guitars]);
 
   useEffect(() => {
     setPart(null);
     setApart(false);
     setHovered(null);
+    setPlaying(false);
+    sound.current?.stop();
+    wall.current?.setShow(false);
     sound.current?.hush();
     const s = (slug && kit.current?.specs[slug]) || null;
     setSpec(s);
@@ -180,10 +187,59 @@ export default function Guitars() {
     sound.current ??= new kit.current.Sound();
     sound.current.setDirty(!dirty, spec.tuning);
     setDirty(!dirty);
+    wall.current?.setDirty(!dirty);
   };
 
+  const play = () => {
+    const song = slug && kit.current?.songs[slug];
+    if (!kit.current || !song || !spec?.tuning) return;
+    if (playing) {
+      sound.current?.stop();
+      wall.current?.setShow(false);
+      setPlaying(false);
+      return;
+    }
+    sound.current ??= new kit.current.Sound();
+    const high = spec.tuning.length;
+    setPart(null);
+    setApart(false);
+    setPlaying(true);
+    wall.current?.setShow(true, song.bpm, song.calm);
+    void sound.current.play(
+      slug,
+      spec.voice ?? "electric",
+      spec.tuning,
+      (step, n) => {
+        const w = wall.current;
+        const beat = n / song.beat;
+        if (step.cut) w?.cut();
+        if (step.crash) w?.hit("crash", beat);
+        if (step.snare && step.snare !== "g") w?.hit("snare", beat);
+        else if (step.kick) w?.hit("kick", beat);
+        step.hits.forEach((h) => w?.ring(high - h.string, h.muted ? 0.4 : 0.9));
+      },
+      () => {
+        setPlaying(false);
+        wall.current?.setShow(false);
+      }
+    );
+  };
+
+  /* browsers slow the clock way down on hidden tabs, and the band falls apart */
+  useEffect(() => {
+    if (!playing) return;
+    const leave = () => {
+      if (!document.hidden) return;
+      sound.current?.stop();
+      wall.current?.setShow(false);
+      setPlaying(false);
+    };
+    document.addEventListener("visibilitychange", leave);
+    return () => document.removeEventListener("visibilitychange", leave);
+  }, [playing]);
+
   const look3d = status === "live";
-  const backdrop = BACKDROP[picked?.backdrop ?? "cream"];
+  const backdrop = BACKDROP[picked?.backdrop ?? "black"];
   const tool = `rounded-full px-[11px] py-2 font-mono text-xs sm:px-4 sm:text-[13px] font-bold transition ${
     backdrop.dark ? "bg-cream text-ink hover:bg-o-light" : "bg-ink text-cream hover:bg-cream hover:text-ink"
   }`;
@@ -208,10 +264,10 @@ export default function Guitars() {
           />
 
           {!picked && (
-            <div ref={intro} className="pointer-events-none absolute inset-x-0 top-0 mx-auto max-w-[1280px] px-5 sm:px-10">
+            <div ref={intro} className="pointer-events-none absolute inset-x-0 top-0 mx-auto max-w-[1280px] px-5 pt-5 sm:px-10">
               <div className="lg:flex lg:items-end lg:justify-between lg:gap-10">
-                <h1 className="wall text-[52px] sm:text-[76px]" dangerouslySetInnerHTML={{ __html: headingHtml }} />
-                <div className="copy mt-3 max-w-sm leading-snug text-ink/75 lg:mt-0" dangerouslySetInnerHTML={{ __html: html }} />
+                <h1 className="wall text-[52px] text-cream sm:text-[76px]" dangerouslySetInnerHTML={{ __html: headingHtml }} />
+                <div className="copy mt-3 max-w-sm leading-snug text-cream/85 lg:mt-0" dangerouslySetInnerHTML={{ __html: html }} />
               </div>
               <div className="pointer-events-auto sm:pointer-events-none sm:[&>*]:pointer-events-auto -mx-5 mt-4 flex gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
                 {[{ id: null, label: all, count: guitars.length }, ...shelves].map((s) => (
@@ -233,7 +289,7 @@ export default function Guitars() {
 
           {!picked && look3d && (
             <p className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-3xl font-extrabold tracking-tight sm:text-4xl" aria-hidden>
-              {hoveredTitle ? <span className="text-o">{hoveredTitle}</span> : <span className="font-mono text-xs font-normal tracking-normal text-ink/60">{hint}</span>}
+              {hoveredTitle ? <span className="text-o">{hoveredTitle}</span> : <span className="font-mono text-xs font-normal tracking-normal text-cream/70">{hint}</span>}
             </p>
           )}
 
@@ -261,10 +317,15 @@ export default function Guitars() {
                   </button>
                 )}
                 {spec?.tuning && <button type="button" className={tool} onClick={strum}>strum it</button>}
+                {spec?.tuning && slug && kit.current?.songs[slug] && (
+                  <button type="button" className={`${tool} !bg-o !text-ink ring-1 ring-ink/25 hover:!bg-o-light`} aria-pressed={playing} onClick={play}>
+                    {playing ? "stop the show" : "play a show"}
+                  </button>
+                )}
                 {spec?.tuning && !spec.voice && (
                   <button type="button" className={tool} aria-pressed={dirty} onClick={toggleDirt}>{dirty ? "dirty" : "clean"}</button>
                 )}
-                <span className={`hidden font-mono text-xs xl:inline ${backdrop.dark ? "text-cream/80" : "text-ink/70"}`}>
+                <span className={`hidden font-mono text-xs xl:inline ${backdrop.dark || playing || (dirty && spec?.tuning) ? "text-cream/80" : "text-ink/70"}`}>
                   {spec?.tuning ? "drag to spin. drag the strings to play. double click to zoom." : "drag to spin. double click to zoom."}
                 </span>
               </div>
