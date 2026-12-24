@@ -1,7 +1,7 @@
 /* what each guitar is made of. the words about them live in content/guitars/. */
 import type { GuitarSpec } from "./build";
 import {
-  batwing, bound, bullseye, burl, diamond, donor, fabric, fade, printedTele, quilted, redStripe, scraps, solid, splatter, sticks, sunburst, texasBeard, wood, worn,
+  batwing, bound, bullseye, burl, diamond, donor, fabric, fade, printedTele, quilted, redStripe, scraps, solid, splatter, sticks, sunburst, texasBeard, through, wood, worn,
 } from "./finishes";
 import type { Pt } from "./outlines";
 
@@ -22,31 +22,31 @@ const STRAT_GUARD: Pt[] = [
 
 export const SPECS: Record<string, GuitarSpec> = {
   schecter: {
-    body: "superstrat", depth: 1.7, round: 0.3, carve: 0.6, front: blueQuilt, side: "#14314f", back: "#14314f", coat: "gloss",
-    neck: { scale: 25.5, frets: 24, board: ROSEWOOD, wood: "#8a5a34", inlay: "bats", binding: "#efe3bd", head: "pointed", headFront: blueQuilt, headSide: "#14314f", nut: "#222222" },
+    shimmer: 1.5, body: "superstrat", depth: 1.7, round: 0.3, carve: 0.6, front: blueQuilt, side: "#14314f", back: "#14314f", coat: "gloss",
+    neck: { joint: "bolt", screws: "ferrules", scale: 25.5, frets: 24, board: ROSEWOOD, wood: "#b98a55", inlay: "bats", binding: "#efe3bd", head: "pointed", headFront: blueQuilt, headSide: "#14314f", nut: "#222222" },
     tuning: E, hardware: "#3a3a3d", bridge: "hardtail",
     pickups: [{ id: "neck", kind: "humbucker", y: 5.0, color: BLACK }, { id: "bridge", kind: "humbucker", y: 1.5, color: BLACK }],
     controls: [{ kind: "knob", x: 3.3, y: 0.4, color: BLACK }, { kind: "knob", x: 4.0, y: -1.8, color: BLACK }, { kind: "switch", x: 3.0, y: -3.2, color: "#3a3a3d" }],
   },
   kardinal: {
-    body: "doublecut", depth: 1.7, round: 0.3, carve: 0.6, coat: "gloss",
+    shimmer: 1.5, body: "doublecut", depth: 1.7, round: 0.3, carve: 0.6, coat: "gloss",
     front: quilted({ mid: "#e9a012", light: "#ffd34a", dark: "#8f4a06", edge: "#8c3408", reach: 2.5, trim: "#d8a878" }),
-    side: "#7a3213", back: "#7a3213",
-    neck: { scale: 25, frets: 24, board: EBONY, wood: "#8a3f1d", inlay: "dots", head: "slanted", headFront: wood("#a8451d", "#5a1e0a"), headSide: "#8a3f1d", nut: "#1a1a1a" },
+    side: "#7a3213", back: through("#7a3213", "#8a3f1d", "#3a160a"),
+    neck: { joint: "through", scale: 25, frets: 24, board: EBONY, wood: "#8a3f1d", inlay: "dots", head: "slanted", headFront: wood("#a8451d", "#5a1e0a"), headSide: "#8a3f1d", nut: "#1a1a1a" },
     tuning: E, hardware: "#2e2e30", bridge: "hardtail",
     pickups: [{ id: "neck", kind: "active", y: 4.7, color: BLACK }, { id: "bridge", kind: "active", y: 1.7, color: BLACK }],
     controls: [{ kind: "knob", x: 4.1, y: 0.4, color: BLACK }, { kind: "knob", x: 4.8, y: -1.9, color: BLACK }, { kind: "switch", x: 3.0, y: -3.2, color: "#3a3a3d" }],
   },
   headless: {
     body: "coffin", depth: 1.7, round: 0.05, front: fabric, side: "#a93315", back: scraps, coat: "satin",
-    neck: { scale: 24.75, frets: 22, board: "#4a2c22", wood: "#c98a4a", inlay: "dots", head: "headless", headFront: solid(BLACK), headSide: BLACK, nut: "#1a1a1a" },
+    neck: { joint: "bolt", scale: 24.75, frets: 22, board: "#4a2c22", wood: "#c98a4a", inlay: "dots", head: "headless", headFront: solid(BLACK), headSide: BLACK, nut: "#1a1a1a" },
     tuning: E, hardware: "#77787a", bridge: "headless", bridgeColor: "#232325",
     pickups: [{ id: "neck", kind: "humbucker", y: 5.7, color: BLACK }, { id: "bridge", kind: "humbucker", y: 1.6, color: BLACK }],
     controls: [{ kind: "switch", x: 2.6, y: 3.6, color: "#4a4a4c" }, { kind: "knob", x: 3.0, y: -0.2, color: BLACK }],
   },
   deco: {
     body: "sticks", depth: 1.6, front: sticks, side: "#a8661f", back: "#a8661f", coat: "satin", pockets: [[0, 2.5, 2.9, 1.6]], spots: { "pickup-hole": [0, 2.5] },
-    neck: { scale: 25.5, frets: 24, board: "#2a1b14", wood: "#b8824a", inlay: "dots", head: "jackson", headFront: wood("#b98a54", "#5e3a18"), headSide: "#9c6c3a", nut: "#8a8a8c" },
+    neck: { joint: "bolt", scale: 25.5, frets: 24, board: "#2a1b14", wood: "#b8824a", inlay: "dots", head: "jackson", headFront: wood("#b98a54", "#5e3a18"), headSide: "#9c6c3a", nut: "#8a8a8c" },
     // it's hanging on the wall with no strings and no pickup, so that's how it is here
     hardware: CHROME, bridge: "floyd",
     controls: [{ kind: "knob", x: 2.3, y: 0.6, color: "#a8621f" }],
@@ -54,14 +54,14 @@ export const SPECS: Record<string, GuitarSpec> = {
   baritone: {
     body: "texas", depth: 1.6, round: 0.1, front: texasBeard, side: "#ee7424", back: "#e5681c", coat: "satin",
     plates: [{ outline: [[2.2, 1.6, 1], [3.0, 2.4], [3.8, 1.9], [4.7, -0.2], [4.6, -1.0, 1], [3.4, -1.2]], color: "#17130f" }],
-    neck: { scale: 27, frets: 21, board: EBONY, wood: "#7a4a28", inlay: "blocks", binding: "#efe6cc", head: "paddle", headFront: solid("#1a1512"), headSide: "#5a3820" },
+    neck: { joint: "bolt", scale: 27, frets: 21, board: EBONY, wood: "#7a4a28", inlay: "blocks", binding: "#efe6cc", head: "paddle", headFront: solid("#1a1512"), headSide: "#5a3820" },
     tuning: [35, 40, 45, 50, 54, 59], hardware: "#2e2e30", bridge: "hardtail",
     pickups: [{ id: "neck", kind: "oval", y: 6.4, color: "#17130f" }, { id: "bridge", kind: "single", y: 2.1, color: "#17130f", ring: "#17130f", slant: -10 }],
     controls: [{ kind: "switch", x: 3.3, y: 1.0, color: "#77787a" }, { kind: "jack", x: 4.0, y: -0.5, color: "#9a9a9c" }],
   },
   tele: {
     body: "telecaster", depth: 1.7, round: 0.14, front: printedTele, side: "#e8741c", back: "#e8741c", coat: "gloss",
-    neck: { scale: 25.5, frets: 21, board: MAPLE, wood: "#d99e58", inlay: "dots", inlayColor: "#161412", head: "tele", headFront: wood("#e2ae6a", "#b87a34"), headSide: "#d99e58" },
+    neck: { joint: "bolt", skunk: true, scale: 25.5, frets: 21, board: MAPLE, wood: "#d99e58", inlay: "dots", inlayColor: "#161412", head: "tele", headFront: wood("#e2ae6a", "#b87a34"), headSide: "#d99e58" },
     tuning: E, hardware: GOLD, bridge: "hardtail", bridgeColor: "#2a2a2c",
     pickups: [{ id: "neck", kind: "humbucker", y: 6.0, color: BLACK, ring: "#ffe100" }, { id: "bridge", kind: "humbucker", y: 1.9, color: BLACK, ring: "#ffe100" }],
     controls: [{ kind: "knob", x: 3.2, y: 1.2, color: "#b9babd" }, { kind: "switch", x: 4.2, y: -0.8, color: CHROME }],
@@ -73,7 +73,7 @@ export const SPECS: Record<string, GuitarSpec> = {
   },
   silvertone: {
     body: "batwing", depth: 1.6, round: 0.08, front: batwing, side: "#0d0d0e", back: "#0d0d0e", coat: "gloss",
-    neck: { scale: 25.5, frets: 24, board: "#4a2c1c", wood: "#1a1413", inlay: "dots", head: "beak", headFront: redStripe, headSide: "#0d0d0e", nut: "#e9dcb8" },
+    neck: { joint: "bolt", scale: 25.5, frets: 24, board: "#4a2c1c", wood: "#1a1413", inlay: "dots", head: "beak", headFront: redStripe, headSide: "#0d0d0e", nut: "#e9dcb8" },
     tuning: E, hardware: "#3a3a3d", bridge: "tom", bridgeColor: "#77777a",
     pickups: [{ id: "neck", kind: "humbucker", y: 5.9, color: "#d98a55", ring: "#141414" }, { id: "bridge", kind: "humbucker", y: 1.9, color: "#d98a55", ring: "#141414" }],
     controls: [{ kind: "knob", x: 4.5, y: -1.7, color: BLACK }, { kind: "button", x: 5.4, y: -3.0, color: "#b9b9b4" }, { kind: "knob", x: 6.5, y: -4.7, color: BLACK }],
@@ -81,7 +81,7 @@ export const SPECS: Record<string, GuitarSpec> = {
   signed: {
     body: "strat", depth: 1.7, round: 0.32, carve: 0.5, front: sunburst, side: "#140b07", back: "#140b07", coat: "gloss",
     plates: [{ outline: STRAT_GUARD, color: "#f3efe4" }],
-    neck: { scale: 25.5, frets: 21, board: "#4a2c1c", wood: MAPLE, inlay: "dots", head: "strat", headFront: wood("#e2ae6a", "#b87a34"), headSide: "#d99e58" },
+    neck: { joint: "bolt", skunk: true, scale: 25.5, frets: 21, board: "#4a2c1c", wood: MAPLE, inlay: "dots", head: "strat", headFront: wood("#e2ae6a", "#b87a34"), headSide: "#d99e58" },
     tuning: E, hardware: CHROME, bridge: "trem",
     pickups: [
       { id: "neck", kind: "single", y: 6.1, color: "#f7f4ea" }, { id: "middle", kind: "single", y: 3.9, color: "#f7f4ea" },
@@ -94,7 +94,7 @@ export const SPECS: Record<string, GuitarSpec> = {
   },
   bullseye: {
     body: "singlecut", depth: 1.8, round: 0.14, front: bullseye, side: "#efece2", back: "#efece2", coat: "gloss",
-    neck: { scale: 24.75, frets: 22, board: ROSEWOOD, wood: "#5a3420", inlay: "blocks", binding: "#efe9d8", head: "book", headFront: diamond, headSide: "#121212" },
+    neck: { joint: "set", scale: 24.75, frets: 22, board: ROSEWOOD, wood: "#5a3420", inlay: "blocks", binding: "#efe9d8", head: "book", headFront: diamond, headSide: "#121212" },
     tuning: E, hardware: GOLD, bridge: "tom", bridgeColor: "#cfc6a8",
     pickups: [{ id: "neck", kind: "active", y: 6.2, color: BLACK, ring: "#141414" }, { id: "bridge", kind: "active", y: 1.7, color: BLACK, ring: "#141414" }],
     controls: [
@@ -104,7 +104,7 @@ export const SPECS: Record<string, GuitarSpec> = {
   },
   ibanez: {
     body: "gax", depth: 1.7, round: 0.32, carve: 0.5, front: worn, side: "#17120f", back: "#17120f", coat: "satin",
-    neck: { scale: 24.75, frets: 22, board: ROSEWOOD, wood: "#2a1a14", inlay: "dots", head: "slanted", headFront: worn, headSide: "#17120f" },
+    neck: { joint: "bolt", scale: 24.75, frets: 22, board: ROSEWOOD, wood: "#2a1a14", inlay: "dots", head: "slanted", headFront: worn, headSide: "#17120f" },
     tuning: E, hardware: CHROME, bridge: "tom",
     pickups: [{ id: "neck", kind: "humbucker", y: 5.7, color: BLACK, ring: "#141414" }, { id: "bridge", kind: "humbucker", y: 1.9, color: BLACK, ring: "#141414" }],
     controls: [
@@ -114,23 +114,23 @@ export const SPECS: Record<string, GuitarSpec> = {
   },
   legator: {
     body: "horned", depth: 1.6, round: 0.3, carve: 0.22, front: solid("#5d666e"), side: "#565f67", back: "#565f67", coat: "matte",
-    neck: { scale: 27, trebleScale: 25.5, frets: 24, board: "#5a3626", wood: "#a8683c", inlay: "dots", head: "reverse7", headFront: solid("#4c545b"), headSide: "#8a4a2c", nut: "#141414" },
+    neck: { joint: "bolt", screws: "ferrules", scale: 27, trebleScale: 25.5, frets: 24, board: "#5a3626", wood: "#a8683c", inlay: "dots", head: "reverse7", headFront: solid("#4c545b"), headSide: "#8a4a2c", nut: "#141414" },
     tuning: [35, 40, 45, 50, 55, 59, 64], hardware: "#1d1d1f", bridge: "hardtail",
     pickups: [{ id: "neck", kind: "humbucker", y: 5.0, color: BLACK, slant: 4 }, { id: "bridge", kind: "humbucker", y: 1.9, color: BLACK, slant: 15 }],
     controls: [{ kind: "switch", x: 3.6, y: 2.4, color: "#2e2e30" }, { kind: "button", x: 3.0, y: 1.0, color: "#c9242b" }, { kind: "knob", x: 3.9, y: -0.6, color: BLACK }],
   },
   eart: {
-    body: "eart", depth: 1.6, round: 0.12, front: burl, side: "#1b1a1c", back: "#1b1a1c", coat: "satin",
-    neck: { scale: 25.5, frets: 24, board: "#4a2a24", wood: "#a86f42", inlay: "dots", head: "headless", headFront: solid(BLACK), headSide: BLACK, nut: "#1a1a1a" },
+    shimmer: 1, body: "eart", depth: 1.6, round: 0.12, front: burl, side: "#1b1a1c", back: "#1b1a1c", coat: "satin",
+    neck: { joint: "bolt", screws: "ferrules", scale: 25.5, frets: 24, board: "#4a2a24", wood: "#a86f42", inlay: "dots", head: "headless", headFront: solid(BLACK), headSide: BLACK, nut: "#1a1a1a" },
     tuning: E, hardware: "#77787a", bridge: "headless", bridgeColor: "#1f1f21",
     pickups: [{ id: "neck", kind: "covered", y: 4.9, color: "#a9abad" }, { id: "bridge", kind: "covered", y: 1.9, color: "#a9abad" }],
     controls: [{ kind: "bar", x: 2.6, y: 1.4, color: "#1f1f21" }, { kind: "switch", x: 3.6, y: 3.0, color: "#2e2e30" }, { kind: "knob", x: 3.5, y: 1.2, color: BLACK }, { kind: "knob", x: 4.2, y: -0.4, color: BLACK }],
   },
   xaviere: {
-    body: "singlecut", depth: 1.8, round: 0.24, carve: 0.6, coat: "gloss",
+    shimmer: 1.5, body: "singlecut", depth: 1.8, round: 0.24, carve: 0.6, coat: "gloss",
     front: quilted({ mid: "#1f8a4a", light: "#5fd07f", dark: "#07331c", edge: "#04190f", reach: 2.9, trim: "#e6e2cf" }),
     side: "#0a2015", back: "#0a2015",
-    neck: { scale: 24.75, frets: 22, board: ROSEWOOD, wood: "#5a3420", inlay: "dots", binding: "#e6e2cf", head: "book", headFront: bound("#131313", "#e6e2cf", 0.1), headSide: "#131313" },
+    neck: { joint: "set", scale: 24.75, frets: 22, board: ROSEWOOD, wood: "#5a3420", inlay: "dots", binding: "#e6e2cf", head: "book", headFront: bound("#131313", "#e6e2cf", 0.1), headSide: "#131313" },
     tuning: E, hardware: CHROME, bridge: "tom",
     pickups: [{ id: "neck", kind: "covered", y: 6.2, color: "#c9c9cb", ring: "#efdca4" }, { id: "bridge", kind: "covered", y: 1.9, color: "#c9c9cb", ring: "#efdca4" }],
     controls: [
@@ -157,7 +157,7 @@ export const SPECS: Record<string, GuitarSpec> = {
       ctx.stroke();
     },
     side: "#3a1a14", back: "#3a1a14",
-    neck: { scale: 25.5, frets: 20, board: EBONY, wood: "#4a2618", inlay: "dots", head: "book", headFront: wood("#4a2a1a", "#1f0f08"), headSide: "#3a1a14" },
+    neck: { joint: "set", scale: 25.5, frets: 20, board: EBONY, wood: "#4a2618", inlay: "dots", head: "book", headFront: wood("#4a2a1a", "#1f0f08"), headSide: "#3a1a14" },
     tuning: E, voice: "acoustic", stringColor: "#c99a5a", hardware: CHROME, bridge: "pinned", bridgeColor: "#15110f",
   },
   tagima: {
@@ -172,12 +172,12 @@ export const SPECS: Record<string, GuitarSpec> = {
       }
     },
     side: "#24386e", back: "#24386e",
-    neck: { scale: 25.5, frets: 22, board: ROSEWOOD, wood: "#5a3420", inlay: "dots", head: "paddle", headFront: wood("#3a2318", "#170c07"), headSide: "#5a3420" },
+    neck: { joint: "set", scale: 25.5, frets: 22, board: ROSEWOOD, wood: "#5a3420", inlay: "dots", head: "paddle", headFront: wood("#3a2318", "#170c07"), headSide: "#5a3420" },
     tuning: E, voice: "nylon", hardware: CHROME, tuners: "#efe9d8", bridge: "nylon", bridgeColor: "#17120f",
   },
   bass: {
-    body: "bass", depth: 1.7, round: 0.34, carve: 0.5, front: wood("#cf9a5b", "#8a5620"), side: "#c08a4c", back: "#c08a4c", coat: "satin",
-    neck: { scale: 34, frets: 20, board: ROSEWOOD, wood: "#d9a566", inlay: "dots", head: "bass4", headFront: wood("#d9a566", "#a8733a"), headSide: "#d0995a" },
+    shimmer: 0.8, body: "bass", depth: 1.7, round: 0.34, carve: 0.5, front: wood("#cf9a5b", "#8a5620"), side: "#c08a4c", back: "#c08a4c", coat: "satin",
+    neck: { joint: "bolt", scale: 34, frets: 20, board: ROSEWOOD, wood: "#d9a566", inlay: "dots", head: "bass4", headFront: wood("#d9a566", "#a8733a"), headSide: "#d0995a" },
     tuning: [28, 33, 38, 43], voice: "bass", hardware: "#8d8d90", bridge: "bass",
     pickups: [{ id: "neck", kind: "single", y: 7.6, color: BLACK }, { id: "bridge", kind: "single", y: 2.4, color: BLACK }],
     controls: [{ kind: "knob", x: 3.8, y: 1.6, color: BLACK }, { kind: "knob", x: 4.5, y: 0, color: BLACK }, { kind: "knob", x: 4.8, y: -1.7, color: BLACK }],
@@ -185,13 +185,13 @@ export const SPECS: Record<string, GuitarSpec> = {
   blue: {
     body: "superstrat", depth: 1.7, round: 0.3, carve: 0.6, front: solid("#1c2c5e"), side: "#18264f", back: "#18264f", coat: "satin",
     pockets: [[0, 4.9, 2.8, 1.5], [0, 1.6, 2.8, 1.5]],
-    neck: { scale: 25.5, frets: 22, fretless: true, board: "#4257ab", wood: "#1d1a19", inlay: "none", head: "paddle", headFront: wood("#3a322b", "#15110e"), headSide: "#1d1a19", nut: "#8a8478" },
+    neck: { joint: "bolt", scale: 25.5, frets: 22, fretless: true, board: "#4257ab", wood: "#1d1a19", inlay: "none", head: "paddle", headFront: wood("#3a322b", "#15110e"), headSide: "#1d1a19", nut: "#8a8478" },
     tuners: null, hardware: BLACK,
   },
   splatter: {
     body: "singlecut", depth: 1.8, round: 0.14, front: splatter, side: "#170b09", back: "#170b09", coat: "gloss",
     pockets: [[0, 6.2, 2.8, 1.5], [0, 1.9, 2.8, 1.5], [4.4, -0.6, 0.4, 0.4], [3.1, -1.6, 0.4, 0.4], [4.9, -2.6, 0.4, 0.4], [3.6, -3.6, 0.4, 0.4], [-3.4, 8.5, 0.5, 0.5]],
-    neck: { scale: 24.75, frets: 22, board: "#5a3626", wood: "#170b09", inlay: "vees", head: "fork", headFront: splatter, headSide: "#170b09", nut: "#8a6a48" },
+    neck: { joint: "set", scale: 24.75, frets: 22, board: "#5a3626", wood: "#170b09", inlay: "vees", head: "fork", headFront: splatter, headSide: "#170b09", nut: "#8a6a48" },
     tuners: null, hardware: BLACK,
   },
   logo: {

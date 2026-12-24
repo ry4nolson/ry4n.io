@@ -10,7 +10,7 @@ shelves: [built]         # the filters. they're named in content/pages/guitars.m
 backdrop: dark           # orange, light, pale, dark, black or cream. the color behind it on its own page
 blurb: "One line, for the list and link previews."
 parts:                   # optional. buttons that fly to a spot on the 3d model
-  - at: bridge           # body, back, neck, headstock, strings, controls, bridge, pickup-neck, pickup-middle, pickup-bridge,
+  - at: bridge           # body, back, neck, joint (where the neck meets the body, from behind), headstock, strings, controls, bridge, pickup-neck, pickup-middle, pickup-bridge,
                          # or a name from `spots` in the model
     label: "the Floyd Rose"
     note: "optional line under it"

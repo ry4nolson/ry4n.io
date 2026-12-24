@@ -47,46 +47,96 @@ function binding({ ctx, edge }: Paint, color: string, width = 0.2) {
   ctx.stroke(edge);
 }
 
-function quilt({ ctx, box, rnd }: Paint, light: string, dark: string, amount = 1) {
-  ctx.save();
-  ctx.lineCap = "round";
-  for (let y = box.y; y < box.y + box.h; y += 0.42) {
-    for (let x = box.x - 1; x < box.x + box.w; ) {
-      const w = 0.9 + rnd() * 1.5;
-      const yy = y + rnd() * 0.5;
-      const lift = 0.16 + rnd() * 0.3;
-      for (const [color, dy] of [[light, 0], [dark, -0.17]] as const) {
-        ctx.strokeStyle = color;
-        ctx.globalAlpha = (0.12 + rnd() * 0.2) * amount;
-        ctx.lineWidth = 0.1 + rnd() * 0.16;
-        ctx.beginPath();
-        ctx.moveTo(x, yy + dy);
-        ctx.quadraticCurveTo(x + w / 2, yy + dy + lift, x + w, yy + dy);
-        ctx.stroke();
-      }
-      x += w * 0.85;
+/* ---------- wood, one pixel at a time ---------- */
+
+const hash = (x: number, y: number) => {
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+/** smooth bumps, 0 to 1 */
+export function noise(x: number, y: number) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+/** fill the box by asking what color every point is. dark at 0, base at 0.5, light at 1 */
+function figure({ ctx, box }: Pick<Paint, "ctx" | "box">, [dark, base, light]: string[], shade: (x: number, y: number) => number, ppi = 44) {
+  ppi = Math.min(ppi, ctx.getTransform().a || ppi); // no point drawing more than it'll show
+  const w = Math.ceil(box.w * ppi);
+  const h = Math.ceil(box.h * ppi);
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d")!;
+  const img = g.createImageData(w, h);
+  const [d, m, l] = [rgb(dark), rgb(base), rgb(light)];
+  for (let j = 0, k = 0; j < h; j++) {
+    const y = box.y + box.h - j / ppi;
+    for (let i = 0; i < w; i++, k += 4) {
+      const t = Math.min(1, Math.max(0, shade(box.x + i / ppi, y))) * 2;
+      const [p, q, f] = t < 1 ? [d, m, t] : [m, l, t - 1];
+      img.data[k] = p[0] + (q[0] - p[0]) * f;
+      img.data[k + 1] = p[1] + (q[1] - p[1]) * f;
+      img.data[k + 2] = p[2] + (q[2] - p[2]) * f;
+      img.data[k + 3] = 255;
     }
   }
+  g.putImageData(img, 0, 0);
+  ctx.save();
+  ctx.translate(box.x, box.y + box.h);
+  ctx.scale(1, -1);
+  ctx.drawImage(c, 0, 0, w / ppi, h / ppi);
   ctx.restore();
 }
 
-function grain({ ctx, box, rnd }: Paint, dark: string, amount = 1, wobble = 0.25) {
-  ctx.save();
-  ctx.strokeStyle = dark;
-  for (let x = box.x; x < box.x + box.w; x += 0.09 + rnd() * 0.14) {
-    ctx.globalAlpha = (0.05 + rnd() * 0.22) * amount;
-    ctx.lineWidth = 0.02 + rnd() * 0.05;
-    ctx.beginPath();
-    let xx = x;
-    ctx.moveTo(xx, box.y);
-    for (let y = box.y; y < box.y + box.h; y += 1.6) {
-      const next = xx + (rnd() - 0.5) * wobble;
-      ctx.bezierCurveTo(xx, y + 0.6, next, y + 1, next, y + 1.6);
-      xx = next;
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
+/** quilted maple. rows of pillows that wander and run into each other */
+const quiltShade = (x: number, y: number) => {
+  const drift = noise(x * 0.55 + 7, y * 0.5) * 2.3 + noise(x * 1.7, y * 0.9 + 40) * 0.55;
+  const row = y * 1.35 + drift;
+  const pillow = Math.pow(Math.abs(Math.sin(row * Math.PI)), 0.55);
+  const lit = row - Math.floor(row);
+  const breakup = noise(x * 0.8 + 90, y * 1.5);
+  return 0.02 + pillow * 0.55 + (0.5 - lit) * 0.6 * pillow + (breakup - 0.5) * 0.6 + (noise(x * 26, y * 1.6) - 0.5) * 0.09;
+};
+
+/** straight-ish grain with darker growth lines and pores */
+const grainShade = (seed: number) => (x: number, y: number) => {
+  const wander = noise(x * 0.35 + seed, y * 0.09) * 2.6 + noise(x * 1.1, y * 0.22 + seed) * 0.5;
+  const ring = Math.sin((x * 1.5 + wander) * 4.2);
+  const streak = noise(x * 13 + wander * 2, y * 0.35 + seed);
+  const pore = noise(x * 38, y * 1.7) > 0.8 ? -0.13 : 0;
+  return 0.5 + ring * 0.13 + (streak - 0.5) * 0.42 + pore;
+};
+
+const mix = (a: string, b: string, t: number) => {
+  const p = rgb(a), q = rgb(b);
+  return "#" + p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, "0")).join("");
+};
+
+function grain(p: Pick<Paint, "ctx" | "box">, base: string, dark: string, seed = 3) {
+  figure(p, [mix(base, dark, 0.75), base, mix(base, "#fff2d8", 0.22)], grainShade(seed));
+}
+
+/** near-white grain that gets multiplied by a color. for necks and fretboards */
+export function grainSheet(kind: "neck" | "board") {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 2048;
+  const ctx = c.getContext("2d")!;
+  ctx.setTransform(64, 0, 0, -64, 128, 2048);
+  const box = { x: -2, y: 0, w: 4, h: 32 };
+  if (kind === "neck") figure({ ctx, box }, ["#a88a6c", "#efe2d2", "#ffffff"], (x, y) => 0.32 + grainShade(12)(x, y) * 0.6, 64);
+  else figure({ ctx, box }, ["#4a3f3a", "#c9beb6", "#ffffff"], (x, y) => {
+    const s = grainShade(31)(x * 1.6, y);
+    return s + (noise(x * 55, y * 2.6) > 0.72 ? -0.28 : 0.08);
+  }, 64);
+  return c;
 }
 
 export const solid = (color: string): Finish => (p) => flood(p, color);
@@ -97,26 +147,19 @@ export const bound = (color: string, trim: string, width?: number): Finish => (p
 };
 
 export const wood = (base: string, dark: string, edge?: string): Finish => (p) => {
-  flood(p, base);
-  grain(p, dark, 1.4, 0.5);
+  grain(p, base, dark);
   if (edge) burst(p, edge, 1.6, 0.5);
 };
 
 export const quilted = (o: { mid: string; light: string; dark: string; edge: string; reach: number; trim?: string }): Finish => (p) => {
-  flood(p, o.mid);
-  quilt(p, o.light, o.dark, 1.5);
-  burst(p, o.edge, o.reach);
-  quilt(p, o.light, o.dark, 0.35);
+  figure(p, [o.dark, o.mid, o.light], quiltShade);
+  burst(p, o.edge, o.reach, 0.8);
   if (o.trim) binding(p, o.trim);
 };
 
 export const sunburst: Finish = (p) => {
-  const g = p.ctx.createRadialGradient(0, 1, 1, 0, 1, 8);
-  g.addColorStop(0, "#e09a3a");
-  g.addColorStop(0.6, "#a8551c");
-  g.addColorStop(1, "#4a2210");
-  flood(p, g);
-  grain(p, "#3a1a08", 0.6);
+  grain(p, "#c47a2a", "#6a3210", 8);
+  burst(p, "#7a3510", 4.6, 0.35);
   burst(p, "#140b07", 2.4, 1.3);
 };
 
@@ -150,8 +193,7 @@ export const diamond: Finish = (p) => {
 /** the texas beard company baritone. engraved, then dyed with food coloring */
 export const texasBeard: Finish = (p) => {
   const { ctx, box } = p;
-  flood(p, "#ee6a22");
-  grain(p, "#b84310", 0.7);
+  grain(p, "#ea6820", "#b84310", 21);
   ctx.save();
   ctx.fillStyle = "#33180c";
   ctx.font = "800 0.62px 'Arial Narrow', 'Bricolage Grotesque', sans-serif";
@@ -314,8 +356,7 @@ export const scraps: Finish = (p) => {
 
 export const worn: Finish = (p) => {
   const { ctx, rnd } = p;
-  flood(p, "#c65f3c");
-  grain(p, "#7a2d18", 0.5);
+  grain(p, "#c65f3c", "#7a2d18", 17);
   ctx.save();
   // what's left of the flat black
   const patches = [
@@ -419,29 +460,43 @@ export const fade = (top: string, bottom: string, trim: string): Finish => (p) =
   const g = p.ctx.createLinearGradient(0, 4.5, 0, -2);
   g.addColorStop(0, top);
   g.addColorStop(1, bottom);
+  grain(p, "#c9c9c4", "#6f706c", 5);
+  p.ctx.save();
+  p.ctx.globalAlpha = 0.86;
   flood(p, g);
-  grain(p, "#0c2a2a", 0.4, 0.15);
+  p.ctx.restore();
   binding(p, trim, 0.16);
 };
 
 /** wood tones for the sticks, each with grain that follows its own lean */
 export const sticks: Finish = (p) => {
-  const { ctx, rnd } = p;
+  const { ctx } = p;
   flood(p, "#a8661f");
-  for (const s of DECO_STICKS) {
+  DECO_STICKS.forEach((s, i) => {
     ctx.save();
     ctx.translate(s.x, s.y);
     ctx.rotate((s.lean * Math.PI) / 180);
     ctx.beginPath();
     ctx.rect(-s.width / 2, -0.05, s.width, s.length + 0.1);
     ctx.clip();
-    ctx.fillStyle = `hsl(${30 + s.tone * 5} ${62 + s.tone * 8}% ${44 + s.tone * 17}%)`;
-    ctx.fillRect(-1, -1, 2, s.length + 2);
-    grain({ ...p, rnd, box: { x: -0.5, y: -0.2, w: 1, h: s.length + 0.4 } }, "#6b3a0e", 1.7, 0.12);
+    const base = mix("#a5631f", "#d9a05a", s.tone);
+    grain({ ctx, box: { x: -0.5, y: -0.1, w: 1, h: s.length + 0.2 } }, base, "#6b3a0e", i * 9 + 2);
     ctx.strokeStyle = "#5a300c";
     ctx.globalAlpha = 0.55;
     ctx.lineWidth = 0.05;
     ctx.strokeRect(-s.width / 2, 0, s.width, s.length);
     ctx.restore();
-  }
+  });
 };
+
+const STRIP = 14;
+/** a neck-through from behind: the neck wood runs all the way down the middle */
+export const through = (wings: string, neck: string, stripe: string): Finish => (p) => {
+  grain(p, wings, mix(wings, "#1a0a04", 0.7), 6);
+  const strip = (w: number, base: string, seed: number) =>
+    grain({ ctx: p.ctx, box: { x: -w / 2, y: p.box.y - 0.1, w, h: p.box.h + 0.2 } }, base, mix(base, "#1a0a04", 0.7), seed);
+  strip(2.56, stripe, 2);
+  strip(2.3, neck, STRIP);
+};
+
+export const neckStrip = (base: string): Finish => (p) => grain(p, base, mix(base, "#1a0a04", 0.7), STRIP);

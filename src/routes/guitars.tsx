@@ -240,6 +240,10 @@ export default function Guitars() {
           {picked && look3d && (
             <>
               <Link to="/guitars" className={`${tool} absolute left-4 top-4 sm:left-10`}>← the wall</Link>
+              <div className="absolute right-4 top-4 flex gap-1.5 lg:right-[44%]">
+                <button type="button" className={`${tool} w-9 !px-0 text-center sm:w-10`} aria-label="zoom out" onClick={() => wall.current?.zoomBy(1 / 1.7)}>−</button>
+                <button type="button" className={`${tool} w-9 !px-0 text-center sm:w-10`} aria-label="zoom in" onClick={() => wall.current?.zoomBy(1.7)}>+</button>
+              </div>
               <div className="absolute inset-x-4 bottom-4 flex flex-wrap items-center gap-1.5 sm:left-10 sm:gap-2 lg:right-[44%]">
                 <button type="button" className={tool} onClick={() => wall.current?.flip()}>flip it</button>
                 {spec?.neck && (
@@ -261,7 +265,7 @@ export default function Guitars() {
                   <button type="button" className={tool} aria-pressed={dirty} onClick={toggleDirt}>{dirty ? "dirty" : "clean"}</button>
                 )}
                 <span className={`hidden font-mono text-xs xl:inline ${backdrop.dark ? "text-cream/80" : "text-ink/70"}`}>
-                  {spec?.tuning ? "drag to spin. drag the strings to play." : "drag to spin."}
+                  {spec?.tuning ? "drag to spin. drag the strings to play. double click to zoom." : "drag to spin. double click to zoom."}
                 </span>
               </div>
             </>

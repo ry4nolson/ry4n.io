@@ -10,6 +10,9 @@ parts:
     note: "i don't like them."
   - at: body
     label: "the top"
+  - at: joint
+    label: "the neck-through"
+    note: "no bolts and no heel. the neck runs all the way through the body."
 photos:
   - src: /guitars/collection/kardinal.webp
     alt: "amber quilted Kardinal standing in the rack"
