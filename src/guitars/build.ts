@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { grainSheet, neckStrip, seeded, type Finish } from "./finishes";
+import { blank, neckStrip, seeded, type Finish } from "./finishes";
 import { BODIES, DECO_STICKS, HEADS, type BodyShape, type HeadShape, type Pt } from "./outlines";
 import { weld } from "./weld";
 
@@ -85,6 +85,8 @@ export interface GuitarSpec {
   controls?: ControlSpec[];
   /** extra spots to fly to that aren't a part */
   spots?: Record<string, [number, number]>;
+  /** there's writing in the paint, so the font has to be there first */
+  letters?: boolean;
 }
 
 export interface StringLine {
@@ -92,7 +94,12 @@ export interface StringLine {
   nut: THREE.Vector3;
 }
 
-export interface BuiltGuitar {
+/** straight out of buildGuitar. pack.ts turns it into something that can cross over from a worker */
+export interface RawGuitar {
+  /** where each group of parts goes when it comes apart */
+  flights: { group: THREE.Group; to: THREE.Vector3; spin: number }[];
+  paints: Painted[];
+  far: (cell: number) => THREE.Group;
   model: THREE.Group;
   /** how far up and down it goes, and how wide */
   top: number;
@@ -106,17 +113,6 @@ export interface BuiltGuitar {
   boardEnd: number;
   /** where the hanger grabs it */
   hang: number;
-  uAmp: { value: number[] };
-  uTime: { value: number };
-  /** 0 is a guitar, 1 is a pile of parts */
-  explode: (t: number) => void;
-  /** pickups, knobs and strings throw shadows too. only worth it up close */
-  detail: (on: boolean) => void;
-  /** the same guitar for when it's an inch tall. cell is how small a detail has to be to not bother */
-  far: (cell: number) => THREE.Group;
-  /** repaint at another resolution */
-  repaint: (pxPerInch: number) => void;
-  dispose: () => void;
 }
 
 const BOARD_TOP = 0.36;
@@ -154,9 +150,9 @@ const boundsOf = (pts: THREE.Vector2[]) => {
 type Box = ReturnType<typeof boundsOf>;
 
 /** a canvas texture that can redraw itself bigger when you get close */
-class Painted {
+export class Painted {
   texture: THREE.CanvasTexture;
-  private canvas = document.createElement("canvas");
+  readonly canvas = blank();
   constructor(private finish: Finish, private pts: THREE.Vector2[], private box: Box, private pockets: [number, number, number, number][] = []) {
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
@@ -314,7 +310,7 @@ function route(geo: THREE.BufferGeometry, { half, from, floor }: Pocket) {
   return groups.length;
 }
 
-type Stuff = "metal" | "plastic" | "matte" | "lacquer";
+export type Stuff = "metal" | "plastic" | "matte" | "lacquer";
 
 const STUFF: Record<Stuff, THREE.MeshStandardMaterialParameters> = {
   metal: { metalness: 0.95, roughness: 0.24 },
@@ -354,21 +350,21 @@ export function lightMetal(env: THREE.Texture) {
   m.envMap = env;
   m.envMapIntensity = 0.95;
 }
-const sharedMaterials = () =>
+export const sharedMaterials = () =>
   (shared ??= Object.fromEntries(
     Object.entries(STUFF).map(([k, v]) => [k, new THREE.MeshStandardMaterial({ ...v, vertexColors: true })])
   ) as unknown as Record<Stuff, THREE.Material>);
 
 let sheets: { neck: THREE.Texture; board: THREE.Texture } | null = null;
-/** the grain on every neck and fretboard. one picture each, tinted per guitar */
-const woodSheets = () => {
-  const make = (kind: "neck" | "board") => {
-    const t = new THREE.CanvasTexture(grainSheet(kind));
+/** the grain on every neck and fretboard. one picture each, tinted per guitar. they start out empty, pack.ts fills them */
+export const woodSheets = () => {
+  const make = () => {
+    const t = new THREE.Texture();
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
     return t;
   };
-  return (sheets ??= { neck: make("neck"), board: make("board") });
+  return (sheets ??= { neck: make(), board: make() });
 };
 
 /** lay the grain sheet flat over it, running up the neck */
@@ -379,6 +375,22 @@ const plank = (g: THREE.BufferGeometry, box = { x: -2, y: 0, w: 4, h: 32 }) => {
   g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   return g;
 };
+
+/** they heat up when you hit them */
+export function stringMaterial(color: string, uAmp: { value: number[] }, uTime: { value: number }) {
+  const mat = new THREE.MeshStandardMaterial({ color: color, metalness: 0.7, roughness: 0.35 });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uAmp = uAmp;
+    shader.uniforms.uTime = uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float aString;\nattribute float aBow;\nvarying float vHot;\nuniform float uAmp[8];\nuniform float uTime;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.x += aBow * uAmp[int(aString + 0.5)] * sin(uTime * (150.0 + aString * 23.0));\nvHot = uAmp[int(aString + 0.5)] * (0.25 + aBow);");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vHot;")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.42, 0.08) * min(1.6, vHot * 17.0);");
+  };
+  return mat;
+}
 
 const ease = (t: number) => {
   const x = Math.min(1, Math.max(0, t));
@@ -429,12 +441,11 @@ const screwSpread = (p: Pocket) => Math.min(0.97, (p.to - p.from) / 2 - 0.3);
 /** f(n) is how much string is left at fret n */
 export const left = (n: number) => Math.pow(2, -n / 12);
 
-export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
+export function buildGuitar(spec: GuitarSpec, ppi: number): RawGuitar {
   const model = new THREE.Group();
   const mats = sharedMaterials();
-  const owned: { dispose: () => void }[] = [];
   const paints: Painted[] = [];
-  const anchors: BuiltGuitar["anchors"] = {};
+  const anchors: RawGuitar["anchors"] = {};
   const flights: { group: THREE.Group; to: THREE.Vector3; spin: number }[] = [];
   const part = (to: [number, number, number], spin = 0) => {
     const group = new THREE.Group();
@@ -446,7 +457,6 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
     const p = new Painted(finish, pts, box, pockets);
     p.draw(ppi);
     paints.push(p);
-    owned.push(p.texture);
     return p.texture;
   };
   const coat = (extra: THREE.MeshPhysicalMaterialParameters, kind: Coat = spec.coat) => {
@@ -456,7 +466,6 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
       clearcoatRoughness: kind === "gloss" ? 0.12 : 0.4,
       ...extra,
     });
-    owned.push(m);
     return m;
   };
 
@@ -528,7 +537,6 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
       const face = coat(spec.shimmer ? { map, bumpMap: map, bumpScale: spec.shimmer } : { map });
       group.add(new THREE.Mesh(geo, [face, coat({ color: spec.side }), coat(back)]));
     }
-    owned.push(geo);
     const box = boundsOf(pts);
     bottom = box.y;
     halfWidth = Math.max(-box.x, box.x + box.w);
@@ -561,8 +569,6 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
   let headAt = 0;
   const n = spec.tuning?.length ?? 6;
   const neck = spec.neck;
-  const uAmp = { value: new Array(8).fill(0) as number[] };
-  const uTime = { value: 0 };
 
   if (neck) {
     // only a bolt-on comes off. the rest stay with the body.
@@ -770,7 +776,6 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
       const box = boundsOf(pts);
       const geo = slab(pts, box, 0.56, 0.05);
       geo.applyMatrix4(lean);
-      owned.push(geo);
       const mesh = new THREE.Mesh(geo, [
         // heads lean back and catch the ceiling, so less shine up there
         coat({ map: paint(neck.headFront, pts, box) }, "matte"), coat({ color: neck.headSide }, "satin"), coat({ color: neck.headSide }, "satin"),
@@ -809,19 +814,7 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
         });
       }
       const geo = stringGeometry(strings, ends, spec.voice === "bass", spec.bridge === "headless" ? 1.2 : 0.5);
-      // they heat up when you hit them
-      const mat = new THREE.MeshStandardMaterial({ color: spec.stringColor ?? "#dedbd4", metalness: 0.7, roughness: 0.35 });
-      mat.onBeforeCompile = (shader) => {
-        shader.uniforms.uAmp = uAmp;
-        shader.uniforms.uTime = uTime;
-        shader.vertexShader = shader.vertexShader
-          .replace("#include <common>", "#include <common>\nattribute float aString;\nattribute float aBow;\nvarying float vHot;\nuniform float uAmp[8];\nuniform float uTime;")
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.x += aBow * uAmp[int(aString + 0.5)] * sin(uTime * (150.0 + aString * 23.0));\nvHot = uAmp[int(aString + 0.5)] * (0.25 + aBow);");
-        shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", "#include <common>\nvarying float vHot;")
-          .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.42, 0.08) * min(1.6, vHot * 17.0);");
-      };
-      owned.push(geo, mat);
+      const mat = new THREE.MeshStandardMaterial({ color: spec.stringColor ?? "#dedbd4" });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = "strings";
       part([0, 0, 9]).add(mesh);
@@ -883,17 +876,8 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
   model.updateMatrixWorld(true);
 
   return {
-    model, top, bottom, hang: strings.length || neck ? headAt : top, halfWidth, anchors, strings, boardEnd, uAmp, uTime,
+    model, top, bottom, hang: strings.length || neck ? headAt : top, halfWidth, anchors, strings, boardEnd, flights, paints,
     frets: neck?.frets ?? 0,
-    explode: (t) => flights.forEach((f) => {
-      f.group.position.copy(f.to).multiplyScalar(t);
-      f.group.rotation.set(f.spin * 0.12 * t, f.spin * 0.3 * t, 0);
-    }),
-    detail: (on) => model.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (Object.values(mats).includes(mesh.material as THREE.Material)) mesh.castShadow = mesh.receiveShadow = on;
-      else if (mesh.name === "strings") mesh.castShadow = on;
-    }),
     far: (cell) => {
       const group = new THREE.Group();
       const small = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -918,11 +902,6 @@ export function buildGuitar(spec: GuitarSpec, ppi: number): BuiltGuitar {
         list.forEach((g) => g.dispose());
       }
       return group;
-    },
-    repaint: (d) => paints.forEach((p) => p.draw(d)),
-    dispose: () => {
-      model.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
-      owned.forEach((o) => o.dispose());
     },
   };
 }

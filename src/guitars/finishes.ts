@@ -63,6 +63,9 @@ export function noise(x: number, y: number) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
+/** a canvas, whether or not there's a page to make one on */
+export const blank = () => (typeof document === "undefined" ? (new OffscreenCanvas(1, 1) as unknown as HTMLCanvasElement) : document.createElement("canvas"));
+
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
 /** fill the box by asking what color every point is. dark at 0, base at 0.5, light at 1 */
@@ -70,7 +73,7 @@ function figure({ ctx, box }: Pick<Paint, "ctx" | "box">, [dark, base, light]: s
   ppi = Math.min(ppi, ctx.getTransform().a || ppi); // no point drawing more than it'll show
   const w = Math.ceil(box.w * ppi);
   const h = Math.ceil(box.h * ppi);
-  const c = document.createElement("canvas");
+  const c = blank();
   c.width = w;
   c.height = h;
   const g = c.getContext("2d")!;
@@ -125,7 +128,7 @@ function grain(p: Pick<Paint, "ctx" | "box">, base: string, dark: string, seed =
 
 /** near-white grain that gets multiplied by a color. for necks and fretboards */
 export function grainSheet(kind: "neck" | "board") {
-  const c = document.createElement("canvas");
+  const c = blank();
   c.width = 256;
   c.height = 2048;
   const ctx = c.getContext("2d")!;

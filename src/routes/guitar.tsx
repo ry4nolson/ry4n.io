@@ -1,6 +1,7 @@
 import { data, Link, useLoaderData, useOutletContext } from "react-router";
 import type { Route } from "./+types/guitar";
 import type { StageContext } from "./guitars";
+import { guitarPages } from "~/lib/guitarPages";
 import { getGuitar } from "~/lib/guitars.server";
 import { seo } from "~/lib/seo";
 
@@ -8,6 +9,12 @@ export function loader({ params }: Route.LoaderArgs) {
   const guitar = getGuitar(params.guitarSlug);
   if (!guitar) throw data("Not found", { status: 404 });
   return { guitar };
+}
+
+/** the wall already has the words, so tapping one doesn't wait on the network */
+export async function clientLoader({ params, serverLoader }: Route.ClientLoaderArgs) {
+  const guitar = guitarPages.get(params.guitarSlug);
+  return guitar ? { guitar } : await serverLoader();
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {

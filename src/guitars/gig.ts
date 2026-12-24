@@ -247,6 +247,11 @@ export class Gig {
     this.group.visible = this.crowd.visible = false;
   }
 
+  /** hand the gpu the big stuff before anybody needs it */
+  warm(renderer: THREE.WebGLRenderer) {
+    renderer.initTexture(this.folks);
+  }
+
   /** the reflection skips the see-through stuff. nobody'll miss it */
   air(on: boolean) {
     this.lasers.visible = this.fog.visible = on;

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Outlet, useLoaderData, useNavigate, useParams } from "react-router";
+import { Link, Outlet, PrefetchPageLinks, useLoaderData, useNavigate, useParams } from "react-router";
 import { FpsMeter } from "~/components/FpsMeter";
 import type { Route } from "./+types/guitars";
 import type { GuitarSpec } from "~/guitars/build";
 import type { GuitarWall } from "~/guitars/scene";
 import type { SONGS } from "~/guitars/song";
 import type { GuitarSound } from "~/guitars/sound";
-import { listGuitars, type Backdrop } from "~/lib/guitars.server";
+import { guitarPages } from "~/lib/guitarPages";
+import { getGuitar, listGuitars, type Backdrop } from "~/lib/guitars.server";
 import { getPage } from "~/lib/pages.server";
 import { pageSeo } from "~/lib/seo";
 
@@ -23,6 +24,7 @@ export function loader() {
   return {
     page: { title, cardTitle, description },
     headingHtml, html, guitars, shelves,
+    pages: guitars.map((g) => getGuitar(g.slug)!),
     all: word("all"), hint: word("hint"), listHeading: word("listHeading"),
   };
 }
@@ -59,7 +61,7 @@ export interface StageContext {
 type Status = "loading" | "live" | "flat";
 
 export default function Guitars() {
-  const { headingHtml, html, guitars, shelves, all, hint, listHeading } = useLoaderData<typeof loader>();
+  const { headingHtml, html, guitars, pages, shelves, all, hint, listHeading } = useLoaderData<typeof loader>();
   const { guitarSlug } = useParams();
   const navigate = useNavigate();
   const index = guitars.findIndex((g) => g.slug === guitarSlug);
@@ -76,6 +78,8 @@ export default function Guitars() {
 
   const [fps, setFps] = useState(false);
   useEffect(() => setFps(new URLSearchParams(window.location.search).has("fps")), []);
+
+  useEffect(() => pages.forEach((g) => guitarPages.set(g.slug, g)), [pages]);
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const intro = useRef<HTMLDivElement>(null);
@@ -252,6 +256,7 @@ export default function Guitars() {
 
   return (
     <>
+      {!picked && <PrefetchPageLinks page={`/guitars/${guitars[0].slug}`} />}
       {fps && look3d && <FpsMeter wall={wall} onClose={() => setFps(false)} />}
       {/* the color goes on the outside too, so it still fills the column once the header scrolls away */}
       <div className={`relative transition-colors duration-500 ${picked && status !== "flat" ? `lg:grid lg:grid-cols-[58%_42%] ${backdrop.bg}` : ""}`}>

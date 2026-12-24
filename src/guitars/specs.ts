@@ -57,7 +57,7 @@ export const SPECS: Record<string, GuitarSpec> = {
     controls: [{ kind: "knob", x: 2.3, y: 0.6, color: "#a8621f" }],
   },
   baritone: {
-    raw: "#c98d52", body: "texas", depth: 1.6, round: 0.1, front: texasBeard, side: "#ee7424", back: "#e5681c", coat: "satin",
+    letters: true, raw: "#c98d52", body: "texas", depth: 1.6, round: 0.1, front: texasBeard, side: "#ee7424", back: "#e5681c", coat: "satin",
     plates: [{ outline: [[2.2, 1.6, 1], [3.0, 2.4], [3.8, 1.9], [4.7, -0.2], [4.6, -1.0, 1], [3.4, -1.2]], color: "#17130f" }, { outline: BRIDGE_PLATE, color: "#17130f" }],
     neck: { joint: "bolt", scale: 27, frets: 21, board: EBONY, wood: "#7a4a28", inlay: "blocks", binding: "#efe6cc", head: "headless", headFront: solid("#3a2a20"), headSide: "#3a2a20" },
     tuning: [35, 40, 45, 50, 54, 59], hardware: "#2e2e30", bridge: "headless", bridgeColor: "#1b1b1d",
