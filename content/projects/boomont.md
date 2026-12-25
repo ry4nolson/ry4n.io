@@ -37,13 +37,15 @@ A driving game that runs in your browser. I cut out the good parts of Beaumont a
 
 Leave the title screen alone for a few seconds and it drives itself around.
 
+[How it got made](/blog/boomont).
+
 ## what it does
 
 - Four views: straight down, tilted, behind the car, or in the driver's seat
 - Phone, keyboard, or controller. Nothing to install
 - Send a friend a link and you're both in the same town, up to 8 people
 - Day, night, storms, floods, and roads as bad as the real ones
-- Cops and six missions pulled from local news. Off until you turn them on
+- Cops and eleven missions, most of them pulled from local news. Off until you turn them on
 - A 911 radio with recorded voices. Monica runs dispatch and she's very patient about it
 - Directions painted on the road. The GPS will still try to send you down Pinch-My-Ass
 - You can get out and ride the dog. Or the cat
