@@ -11,9 +11,19 @@ boomont is a driving game that runs in your browser. it's beaumont, texas, cut i
 
 [play it](https://boomont.beard.workers.dev). or [watch it play itself](https://boomont.beard.workers.dev/?demo).
 
+## it started as gta
+
+on december 4 i told claude i wanted to make a gta style game based on beaumont. real map data, local news stories for the missions, and ask me as many questions as you need. there was something you could drive that same day.
+
+then it sat until december 22, when i came back with "cmon now, make this AAA worthy."
+
+it was called grand theft beaumont. too lame, and too close. then it was 409, after the area code. that was claude's idea and it was just generic. now it's boomont.
+
 ## the real one's too big
 
-an early version had the whole city in it. 55,392 buildings, real streets, real aerial photos on the ground. it was accurate, which means a lot of it was driving past nothing.
+the plan was a realistic beaumont to drive around in, so the whole city was in there. 55,392 buildings, real streets, real aerial photos on the ground. it was accurate, which means a lot of it was driving past nothing.
+
+then i asked for even more realism, but a smaller city, and make it a parody. that's how you end up with laser scanned roofs and a grocery store named HELL.
 
 so the good parts got cut out at full size and shoved together. downtown, the mall, the interchange, Lamar, Spindletop, the refinery, some of the west end. twelve pieces, with enough made up road in between to hook them to each other.
 
@@ -21,11 +31,11 @@ so the good parts got cut out at full size and shoved together. downtown, the ma
 
 both of those are the same scale. the orange is what made it.
 
-the small one has 2,538 buildings. most of the roof heights come from laser scans. what's inside the windows is made up.
+the small one has 2,538 buildings. what's inside the windows is made up.
 
 ## then everything got renamed
 
-no real business names. the grocery store is HELL. the refinery is effoff. walmart is one open register.
+no real business names. the refinery is effoff. walmart is one open register.
 
 more than 150 streets got new names too. phelan is felon. college is college dropout. 11th is 11th hour. elizabeth is lizard breath.
 
@@ -89,7 +99,7 @@ my side by side is parked next to it. some dirt bikes went by outside one day wh
 
 as i write this the repo has 313 commits, not counting merges. 311 of them say claude. the other two are me re-recording the radio.
 
-the first commit is from the afternoon of december 22. it's called v3, so it had a little bit of a head start. it's now christmas, and there are aliens in it.
+all of those are since the afternoon of december 22. it's now christmas, and there are aliens in it.
 
 that doesn't mean it came out right the first time. some of what had to get fixed:
 
