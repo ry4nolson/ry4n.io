@@ -47,6 +47,22 @@ and pinchback road is pinch-my-ass. the gps loves it. pick a spot anywhere close
 
 drive past it and it reroutes you back. ignore it three times and it says "fine. we'll do it your way."
 
+## one strip mall on felon
+
+big brutus is the pizza place. on december 19 [a car went through the front of the real one](https://kfdm.com/news/driver-crashes-into-little-caesars-on-phelan). five days later ours had a hole in it too, and you can drive in.
+
+![big brutus with a hole in the front, a red car parked inside it, and a sign out front that says valet parking](/screenshots/boomont/post/brutus.webp)
+
+the sign says "now with a drive thru." another one says "yes, we're open. wide open." there's a car in the hole already, and you can have it. the jokes are about the hole. nobody's hurt in ours.
+
+next door is dr. lockedup. it was a walk in clinic. now it's closed, and the doctor's the one who can't walk out.
+
+![dr. lockedup, a brick clinic with razor wire on the roof, bars on the windows and a sign that says bail denied](/screenshots/boomont/post/lockedup.webp)
+
+there's a guard tower on the roof. the sign by the road says "the doctor is in," behind bars. now serving: time. doctor's hours: all of them.
+
+dudd's liquor is on the other end.
+
 ## the roads are bad on purpose
 
 tan concrete, tar lines, patches on patches, potholes. there's one number in the code that makes all of it better or worse.
