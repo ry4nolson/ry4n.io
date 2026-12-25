@@ -13,6 +13,8 @@ boomont is a driving game that runs in your browser. it's beaumont, texas, cut i
 
 ## it started as gta
 
+i've played gta since the original. that one looked straight down at the street, and so does this one until you change the view.
+
 on december 4 i told claude i wanted to make a gta style game based on beaumont. real map data, local news stories for the missions, and ask me as many questions as you need. there was something you could drive that same day.
 
 then it sat until december 22, when i came back with "cmon now, make this AAA worthy."
