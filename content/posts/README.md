@@ -11,7 +11,7 @@ type: post               # post, recipe, or log
 description: One line for tiles and link previews. Falls back to the first paragraph.
 image: /guitars/deco.jpg # optional, put images in public/
 featured: true           # optional, bigger type in the writing list
-draft: true              # only shows in `npm run dev`
+draft: true              # only shows in `npm run dev` and Netlify previews
 ---
 
 Regular markdown here.
@@ -64,5 +64,5 @@ Regular markdown here.
   ```
 
   each take is one pass of the tab, recorded to a click, already amped, put under `public/audio/takes/`. the player cuts it into eighth notes and plays them off the same clock as everything else, so speed, loop, click and the playhead keep working. a mode with no file (or a file that won't load) uses the sampled guitar.
-- `draft: true` hides the post everywhere except `npm run dev`. Delete the line to publish.
+- `draft: true` hides the post everywhere except `npm run dev` and Netlify deploy previews, where anyone with the link can read it. Delete the line to publish.
 - Files starting with `_` and this README are ignored.

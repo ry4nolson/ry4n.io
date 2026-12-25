@@ -6,6 +6,9 @@
 [build.environment]
   NODE_VERSION = "20"
 
+[context.deploy-preview.environment]
+  VITE_SHOW_DRAFTS = "true"
+
 # old domain -> ry4n.io. host-scoped, so previews and ry4nolson.netlify.app are untouched.
 [[redirects]]
   from = "https://ry4nolson.com/*"

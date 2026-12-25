@@ -22,7 +22,7 @@ Personal portfolio for **Ryan Olson**. Built with React 19, React Router v7 (SSR
 
 ## Writing a post
 
-Add `content/posts/<slug>.md`. Frontmatter and options are in `content/posts/README.md`. Drafts only show in `npm run dev`.
+Add `content/posts/<slug>.md`. Frontmatter and options are in `content/posts/README.md`. Drafts appear in `npm run dev` and Netlify Deploy Previews. Anyone with the preview URL can read them.
 
 ## Adding a project
 

@@ -1,4 +1,5 @@
 import { parseProject, type Project, type ProjectMeta } from "./content.server";
+import { SHOW_DRAFTS } from "./drafts";
 import { slugFromPath } from "./markdown.server";
 
 // every .md in content/projects except README.md and files starting with "_"
@@ -7,10 +8,10 @@ const files = import.meta.glob(
   { query: "?raw", import: "default", eager: true }
 ) as Record<string, string>;
 
-/** in `order`, then by title. drafts only show up in `npm run dev` */
+/** in `order`, then by title. drafts depend on ./drafts */
 const projects: Project[] = Object.entries(files)
   .map(([filePath, raw]) => parseProject(slugFromPath(filePath), raw))
-  .filter((p) => import.meta.env.DEV || !p.draft)
+  .filter((p) => SHOW_DRAFTS || !p.draft)
   .sort((a, b) => (a.order === b.order ? a.title.localeCompare(b.title) : a.order - b.order));
 
 /** just what the tiles and lists need. live ones first, then the retired ones */
