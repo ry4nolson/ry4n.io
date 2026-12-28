@@ -8,8 +8,10 @@ import { touch, type Hanging } from "./bump";
 import { Gig, Glow } from "./gig";
 import type { Dent } from "./dents";
 import type { BuiltGuitar } from "./pack";
+import { makeVeil, NeckLights } from "./neck";
 import { makeHook, ORANGE, Room } from "./room";
 import { SPECS } from "./specs";
+import { noteAt, type Tab } from "./tab";
 
 /** half is shadows and glow every other frame.
     what to give up when it's too slow, in order. the first one is everything */
@@ -46,6 +48,11 @@ const SHOTS = [
   { turn: -0.45, near: 12, low: 0 },
   { turn: 0.15, near: -6, low: 6 },
 ];
+
+/** looking down the neck. how far the guitar is from you, and how far back it's leaning (radians) */
+const NECK = { away: 40, lean: -1.0, turn: 0.07 };
+/** how much of the song the camera's thinking about, in seconds */
+const FOLLOW = 2.1;
 
 class Spring {
   v = 0;
@@ -184,6 +191,13 @@ export class GuitarWall {
   private shots = 1;
   private lastHit = -1;
   private thump = 0;
+  /** the song as tab, when you're watching it go by on the neck. on is 0 to 1, y and wide are the bit of neck in view */
+  private neck = {
+    tab: null as Tab | null, clock: (() => null) as () => number | null, t: 0, closer: 1,
+    on: new Spring(0, 22, 9), y: new Spring(18, 12, 6.8), wide: new Spring(8, 12, 6.8),
+  };
+  private lights = new NeckLights();
+  private veil = makeVeil();
   private fire = 0;
   private energy = 0;
   private dirty = false;
@@ -252,7 +266,9 @@ export class GuitarWall {
     this.room = new Room(small);
     this.gig = new Gig(this.room.amp.group, small);
     this.world.add(this.room.group, this.gig.group);
-    this.scene.add(this.gig.crowd);
+    this.scene.add(this.gig.crowd, this.veil);
+    this.veil.position.z = -10;
+    this.veil.scale.set(260, 160, 1);
     this.renderer.autoClear = false;
     // one frame is a few passes. count them together
     this.renderer.info.autoReset = false;
@@ -317,6 +333,7 @@ export class GuitarWall {
         old.pitch.target = 0;
         old.built.uAmp.value.fill(0);
       }
+      this.watch(null);
       this.selected = o.selected;
       this.focusPart = null;
       this.unzoom();
@@ -373,6 +390,7 @@ export class GuitarWall {
   setShow(on: boolean, bpm = 120, calm = false) {
     if (on === this.playing) return;
     this.playing = on;
+    if (!on) this.watch(null);
     this.bpm = bpm;
     this.calm = calm;
     this.beat = 0;
@@ -394,6 +412,78 @@ export class GuitarWall {
     }
     this.arrange();
     this.poke();
+  }
+
+  /** down the neck, with the notes lit up. null goes back to the show. clock is where the song is, in seconds */
+  watch(tab: Tab | null, clock: () => number | null = () => null) {
+    const { neck } = this;
+    const was = !!neck.tab;
+    if (!tab && !was) return;
+    const g = this.current();
+    if (tab && !g?.built.strings.length) return;
+    neck.on.target = tab ? 1 : 0;
+    if (tab && g) {
+      Object.assign(neck, { tab, clock, t: clock() ?? 0, closer: 1 });
+      this.unzoom();
+      this.aim(true);
+      g.slide.add(this.lights.group);
+    } else {
+      neck.tab = null;
+      this.lights.group.visible = false;
+      if (g) {
+        g.yaw.target = -0.2;
+        g.pitch.target = 0;
+      }
+    }
+    if (this.still) neck.on.jump();
+    this.arrange();
+    this.poke();
+  }
+
+  /** where the song is. the strip on the page goes by this too, so they can't drift apart */
+  get songTime() {
+    return this.neck.t;
+  }
+
+  /** point it at the notes you're about to play */
+  private aim(now = false) {
+    const { neck } = this;
+    const g = this.current();
+    if (!neck.tab || !g) return;
+    const { strings } = g.built;
+    const { notes } = neck.tab;
+    const nut = strings[0].nut.y;
+    let low = Infinity;
+    let high = -Infinity;
+    const p = new THREE.Vector3();
+    for (let i = this.still ? 0 : Math.max(0, noteAt(neck.tab, neck.t)); i < notes.length && (this.still || notes[i].at < neck.t + FOLLOW); i++) {
+      for (const h of notes[i].hits) {
+        const { y } = this.lights.spot(strings, h, p);
+        low = Math.min(low, y);
+        high = Math.max(high, y);
+      }
+    }
+    if (low < Infinity) {
+      // a bit low. the near end runs out of screen before the far end does
+      neck.y.target = Math.min(nut - 1.5, (low + high) / 2 - 0.4 - (high - low) * 0.1);
+      neck.wide.target = high - low + 1.5;
+    }
+    if (now || this.still) [neck.y, neck.wide].forEach((s) => s.jump());
+    const px = (this.w - this.insets.left - this.insets.right) / this.h;
+    // on a phone the card's in the corner, so scoot over
+    g.x.target = px < 0.9 ? 1.5 : 0;
+    g.y.target = -1.5;
+    g.z.target = DIST - NECK.away;
+    g.scale.target = THREE.MathUtils.clamp(26 / neck.wide.x, 2.5, Math.min(4, 2.6 + px * 1.6)) * neck.closer;
+    g.fx.target = 0;
+    g.fy.target = neck.y.x;
+    g.fz.target = 0.4;
+    // spin it if you want. it comes back when you let go
+    if (!this.drag) {
+      g.yaw.target = NECK.turn;
+      g.pitch.target = NECK.lean;
+    }
+    if (this.still) g.all.forEach((s) => s.jump());
   }
 
   private look(i: number) {
@@ -471,7 +561,7 @@ export class GuitarWall {
     this.energy = Math.min(1, this.energy + (this.playing ? 0.08 : loud ? 0.55 : 0.3) * velocity);
     const g = this.current();
     const line = g?.built.strings[string];
-    if (g && line && !this.still) {
+    if (g && line && !this.still && !this.neck.tab) {
       const p = line.saddle.clone().lerp(line.nut, this.touching ?? 0.08 + Math.random() * 0.12).applyMatrix4(g.built.model.matrixWorld);
       if (!this.playing) this.room.ripple(p.x, p.y, (loud ? 0.9 : 0.4) * velocity);
       this.room.sparks.burst(this.world.worldToLocal(p), Math.round((this.playing ? 5 : loud ? 26 : 9) * velocity), loud ? 1.15 : 0.7);
@@ -488,6 +578,9 @@ export class GuitarWall {
     this.seen.disconnect();
     this.builder.dispose();
     window.clearTimeout(this.pressed);
+    this.lights.dispose();
+    this.veil.geometry.dispose();
+    this.veil.material.dispose();
     this.gig.dispose();
     this.glow.dispose();
     this.room.dispose();
@@ -580,7 +673,7 @@ export class GuitarWall {
         if (this.playing) this.house.target = 0.12;
         if (!a) {
           this.floor.target = midY - ((built.top - built.bottom) / 2) * fit - 1.1;
-          this.ampIn.target = plugged && !g.apart.target ? 1 : 0;
+          this.ampIn.target = plugged && !g.apart.target && !this.neck.tab ? 1 : 0;
         }
         g.fx.target = a?.x ?? 0;
         g.fy.target = a?.y ?? mid;
@@ -592,6 +685,7 @@ export class GuitarWall {
           [g.fx, g.fy, g.fz].forEach((s, k) => (s.target = on.getComponent(k)));
         }
         this.sharpen(g.slug);
+        this.aim();
       } else if (g.fall !== null) {
         // already on its way down
         if (this.selected) this.rehang(g);
@@ -984,6 +1078,14 @@ export class GuitarWall {
       this.tint.lerp(this.tintTo, 1 - Math.exp(-dt * 6));
       busy = true;
     } else this.tint.copy(this.tintTo);
+    if (this.neck.tab) {
+      const { neck } = this;
+      neck.t += dt;
+      // the audio clock moves in little jumps, so follow it instead of copying it
+      const off = (neck.clock() ?? neck.t) - neck.t;
+      neck.t += Math.abs(off) > 0.12 ? off : off * 0.12;
+      this.aim();
+    }
     const steps = Math.max(1, Math.ceil(dt / 0.008));
     for (let i = 0; i < steps; i++) {
       const d = dt / steps;
@@ -1000,7 +1102,7 @@ export class GuitarWall {
         this.bump();
         this.drop(d);
       }
-      for (const s of [this.stage, this.shot.turn, this.shot.near, this.shot.low]) if (s.step(d)) busy = true;
+      for (const s of [this.neck.on, this.neck.y, this.neck.wide, this.stage, this.shot.turn, this.shot.near, this.shot.low]) if (s.step(d)) busy = true;
       for (const s of [this.wallZ, this.floor, this.house, this.ampIn, this.lean.x, this.lean.y]) if (s.step(d)) busy = true;
       for (const s of Object.values(this.zoom)) if (s.step(d)) busy = true;
     }
@@ -1070,7 +1172,7 @@ export class GuitarWall {
     // it breathes a little while you're looking at it
     const calm = this.still ? 0 : THREE.MathUtils.clamp(1 - (performance.now() - this.touched) / (BORED * 1000), 0, 1);
     const sway = picked && !this.focusPart && this.zoom.by.target < 1.02 ? Math.min(1, calm * 3) : 0;
-    const turn = this.onCurve(along, g.y.x + Math.sin(this.clock * 1.3) * 0.22 * sway, g.z.x, g.bend.x, g.root);
+    const turn = this.onCurve(along, g.y.x + Math.sin(this.clock * 1.3) * 0.22 * sway * (1 - this.neck.on.x), g.z.x, g.bend.x, g.root);
     g.root.visible = g.y.x > -VIEW_H * 1.2 && turn < 1.1;
     if (g.hook) {
       g.hook.visible = !this.selected && !!g.slot && turn < 1.1;
@@ -1088,10 +1190,11 @@ export class GuitarWall {
     }
     g.root.scale.setScalar(g.scale.x);
     // gets harder to push the further out it is, instead of hitting a stop
-    const roll = SWING * Math.tanh(g.swing.x / SWING);
+    const down = picked ? THREE.MathUtils.clamp(this.neck.on.x, 0, 1) : 0;
+    const roll = SWING * Math.tanh(g.swing.x / SWING) * (1 - down * 0.93) + down * 0.05;
     const twist = 0.5 * Math.tanh(g.twist.x / 0.5) * g.bend.x;
     const drop = g.built.hang - g.fy.x;
-    g.pivot.position.set(Math.sin(roll) * drop, (1 - Math.cos(roll)) * drop, 0);
+    g.pivot.position.set(Math.sin(roll) * drop * (1 - down), (1 - Math.cos(roll)) * drop * (1 - down), 0);
     g.pivot.rotation.set(g.pitch.x, g.yaw.x + twist + Math.sin(this.clock * 0.8) * 0.07 * sway, roll, "ZXY");
     g.slide.position.set(-g.fx.x, -g.fy.x, -g.fz.x);
     g.built.explode(Math.max(0, g.apart.x));
@@ -1116,7 +1219,8 @@ export class GuitarWall {
       DIST
     );
     // the show turns the whole stage instead of moving you, so the guitar stays out from behind the words
-    const calm = on * close;
+    const neck = THREE.MathUtils.clamp(this.neck.on.x, 0, 1);
+    const calm = on * close * (1 - neck);
     const spin = this.shot.turn.x * calm;
     this.camera.position.y = Math.max(this.camera.position.y - this.shot.low.x * calm, selected ? this.floor.x + 3 : -99);
     this.camera.lookAt(0, 0, 0);
@@ -1137,11 +1241,12 @@ export class GuitarWall {
       room.pool(2, Math.sin(drift + 4.2) * viewW * 0.4, 8, wide, 2.6, ORANGE);
       room.pool(3, Math.sin(drift * 0.8 + 1) * viewW * 0.35, -8, wide, 1.6, "#ffcf9e");
     }
-    const house = this.house.x * (selected ? 0.62 : 0.34);
+    const house = this.house.x * (selected ? 0.62 : 0.34) * (1 - neck * 0.85);
     room.update({
       dt, time: this.clock, radius: this.radius + 1.3, wallZ: this.wallZ.x, floor: this.floor.x, house, dark, energy, show: on,
       tint: this.paint.copy(this.tint).lerp(NIGHT, dark * 0.6), pixel: this.renderer.getPixelRatio() * (this.h / 800), middle,
     });
+    room.floor.material.color.multiplyScalar(1 - neck * 0.82);
     const amp = room.amp;
     amp.group.visible = this.ampIn.x > 0.02 && this.floor.x > -45;
     const size = Math.min(0.56, viewW / 90 + 0.16);
@@ -1167,18 +1272,30 @@ export class GuitarWall {
         to.rotation.set(0, -turn, 0);
       },
     });
-    this.gig.seat(this.camera, this.zoom.by.x > 1.15 ? 0 : on);
+    this.gig.seat(this.camera, this.zoom.by.x > 1.15 ? 0 : on * (1 - neck));
     this.light.intensity = 2.5 * (0.45 + 0.55 * this.house.x);
     this.scene.environmentIntensity = 0.3 * (0.4 + 0.6 * this.house.x);
     this.rim.intensity = 1.6 + (dark * 3 + energy * 2) * (1 - on * 0.75);
     this.flash.intensity = selected ? energy * (this.playing ? 90 : this.dirty ? 420 : 130) + this.fire * 260 : 0;
     this.flash.position.set(middle, this.floor.x + 12, 22);
 
-    this.lens();
+    const cur = this.current();
+    if (neck > 0.01 && cur && this.neck.tab) {
+      this.lights.update(this.neck.tab, cur.built.strings, this.neck.t, neck, this.still);
+      // a work light that follows your hand
+      this.flash.intensity = THREE.MathUtils.lerp(this.flash.intensity, 130, neck);
+      this.flash.position.lerp(new THREE.Vector3(-7, 11, DIST - NECK.away + 8), neck);
+    }
+    this.flash.color.setRGB(1, THREE.MathUtils.lerp(0.254, 0.7, neck), THREE.MathUtils.lerp(0.045, 0.42, neck));
+
+    this.veil.visible = neck > 0.01;
+    this.veil.material.uniforms.uOn.value = neck;
+    this.veil.position.x = middle;
+    this.lens(neck);
     const { renderer } = this;
     renderer.info.reset();
     renderer.clear();
-    if (selected && this.looks.mirror && this.floor.x > -45) {
+    if (selected && neck < 0.5 && this.looks.mirror && this.floor.x > -45) {
       // the reflection. everything drawn again upside down, and then the floor goes over it.
       this.world.scale.y = -1;
       this.world.position.y = this.floor.x * 2;
@@ -1213,20 +1330,26 @@ export class GuitarWall {
 
   /* ---------- zoom ---------- */
 
-  private lens() {
+  private lens(neck: number) {
     const { by, x, y } = this.zoom;
     const z = Math.max(1, by.x);
-    if (z < 1.001) {
+    // the words are covering one side, so the middle of the picture isn't the middle of the screen
+    const aside = (neck * (this.insets.right - this.insets.left)) / 2;
+    if (z < 1.001 && !aside) {
       if (this.camera.view?.enabled) this.camera.clearViewOffset();
       return;
     }
     const keep = (v: number, size: number) => THREE.MathUtils.clamp(v * z - size / 2, 0, size * (z - 1));
-    this.camera.setViewOffset(this.w * z, this.h * z, keep(x.x, this.w), keep(y.x, this.h), this.w, this.h);
+    this.camera.setViewOffset(this.w * z, this.h * z, (z < 1.001 ? 0 : keep(x.x, this.w)) + aside, z < 1.001 ? 0 : keep(y.x, this.h), this.w, this.h);
   }
 
   /** zoom, keeping whatever's under (px, py) under it. moving is how far the fingers slid. */
   private zoomAt(factor: number, px: number, py: number, now = false, moving = { x: 0, y: 0 }) {
     if (!this.selected) return;
+    if (this.neck.tab) {
+      this.neck.closer = THREE.MathUtils.clamp(this.neck.closer * Math.sqrt(factor), 0.6, 1.7);
+      return this.wake();
+    }
     const { by, x, y } = this.zoom;
     const from = by.target;
     const to = THREE.MathUtils.clamp(from * factor, 1, MAX_ZOOM);
@@ -1289,7 +1412,7 @@ export class GuitarWall {
   };
 
   private toggleZoom(x: number, y: number) {
-    if (!this.selected || this.overString(x, y, 7)) return;
+    if (!this.selected || this.neck.tab || this.overString(x, y, 7)) return;
     if (this.zoom.by.target < 1.02) return this.zoomAt(2.6, x, y);
     this.unzoom();
     if (this.still) this.settle();
@@ -1373,7 +1496,7 @@ export class GuitarWall {
   /** how far the pointer is to the right of each string in pixels, and which fret it's over */
   private overStrings(x: number, y: number) {
     const g = this.current();
-    if (!g || !g.built.strings.length || g.apart.x > 0.05) return null;
+    if (!g || !g.built.strings.length || g.apart.x > 0.05 || this.neck.tab) return null;
     if (Math.cos(g.yaw.x) * Math.cos(g.pitch.x) < 0.35) return null; // looking at the back
     const m = g.built.model.matrixWorld;
     const flat = (v: THREE.Vector3) => {
@@ -1494,6 +1617,7 @@ export class GuitarWall {
       if (zoomed && !d.hinged) this.setHinge(g);
       d.hinged = true;
       g.yaw.target += dx * 0.011;
+      if (this.neck.tab) g.yaw.target = THREE.MathUtils.clamp(g.yaw.target, -0.8, 0.8);
       if (zoomed || e.pointerType !== "touch") g.pitch.target = THREE.MathUtils.clamp(g.pitch.target + dy * 0.006, -0.9, 0.9);
     } else if (d.mode === "strum") {
       if (d.moved > 6) this.playPending();
@@ -1523,7 +1647,7 @@ export class GuitarWall {
     if (d && d.moved > 12 && e.timeStamp - d.t < 60 && !this.still) {
       // let go while it's moving and it keeps going
       const g = this.current();
-      if (d.mode === "spin" && g && this.zoom.by.target < 1.02) g.yaw.target += THREE.MathUtils.clamp(d.vx * 1.9, -7, 7);
+      if (d.mode === "spin" && g && !this.neck.tab && this.zoom.by.target < 1.02) g.yaw.target += THREE.MathUtils.clamp(d.vx * 1.9, -7, 7);
       this.poke();
     }
     this.canvas.style.cursor = this.selected ? "grab" : "";
