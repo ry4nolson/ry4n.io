@@ -25,7 +25,7 @@ export class GuitarSound {
   private bodies = new Map<Voice, AudioNode>();
   private out: DynamicsCompressorNode;
   dirty = false;
-  private band: { timer: number; bus: GainNode; later: Set<number> } | null = null;
+  private band: { timer: number; bus: GainNode; later: Set<number>; start: number } | null = null;
   /** everything goes through here, so stopping the show can cut notes that are already lined up */
   private stageOut: GainNode;
   private hiss: AudioBuffer | null = null;
@@ -170,7 +170,7 @@ export class GuitarSound {
     const bus = this.ctx.createGain();
     bus.gain.value = song.calm ? 0.34 : 0.5;
     bus.connect(this.out);
-    const band = (this.band = { timer: 0, bus, later: new Set<number>() });
+    const band = (this.band = { timer: 0, bus, later: new Set<number>(), start: Infinity });
     this.crowd(this.ctx.currentTime, 3.2, song.calm ? 0.12 : 0.2);
     const midi = (h: Step["hits"][number]) => tuning[tuning.length - h.string] + h.fret;
     // work out the clean notes before it starts, so it isn't doing that and playing at the same time
@@ -184,7 +184,7 @@ export class GuitarSound {
     }
     // these two carry a lot of low end
     const quiet = voice === "bass" ? 0.45 : voice === "nylon" ? 0.55 : 1;
-    const start = this.ctx.currentTime + 0.12;
+    const start = (band.start = this.ctx.currentTime + 0.12);
     let n = 0;
     const later = (at: number, run: () => void) => {
       const id = window.setTimeout(() => {
@@ -229,6 +229,12 @@ export class GuitarSound {
     };
     band.timer = window.setInterval(ahead, 60);
     ahead();
+  }
+
+  /** how far into the song your ears are. under 0 is it getting ready */
+  position() {
+    if (!this.band) return null;
+    return Math.max(-0.5, this.ctx.currentTime - this.band.start - (this.ctx.outputLatency || 0));
   }
 
   stop() {

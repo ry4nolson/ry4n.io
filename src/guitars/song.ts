@@ -31,6 +31,8 @@ export interface Step {
   loud: boolean;
   /** true every couple of bars. the camera moves here */
   cut: boolean;
+  /** the first step of a bar */
+  bar: boolean;
 }
 
 interface Groove { kick: string; snare: string; hat: string }
@@ -409,6 +411,7 @@ export function arrange(slug: string, tuning: number[]): { song: Song; steps: (S
           bass: note === "." ? null : { fret: Number(note), long: rest * every * step },
           loud: (part.tone ?? song.tone) === "dirty",
           cut: i === 0 && bars > 0 && bars % 2 === 0,
+          bar: i === 0,
         });
       });
       bars++;
@@ -417,6 +420,6 @@ export function arrange(slug: string, tuning: number[]): { song: Song; steps: (S
   const loud = song.tone === "dirty";
   const last = read(song.end, song, strings);
   const home = Math.min(...last.map((h) => tuning[strings - h.string] + h.fret)) - tuning[0];
-  steps.push({ at: steps.length * step, hits: last, kick: true, snare: song.calm ? "" : "x", hat: "", crash: !song.calm, bass: song.parts[song.play.split(" ").at(-1)!].bass ? { fret: home, long: 2 } : null, loud, cut: false });
+  steps.push({ at: steps.length * step, hits: last, kick: true, snare: song.calm ? "" : "x", hat: "", crash: !song.calm, bass: song.parts[song.play.split(" ").at(-1)!].bass ? { fret: home, long: 2 } : null, loud, cut: false, bar: true });
   return { song, steps, seconds: steps.length * step };
 }
